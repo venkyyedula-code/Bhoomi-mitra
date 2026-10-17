@@ -9,7 +9,9 @@ permissions:
 
 jobs:
   build:
+    name: Build Android APK
     runs-on: ubuntu-latest
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -18,59 +20,65 @@ jobs:
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: "17"
 
       - name: Extract source ZIP
+        shell: bash
         run: |
-          ZIP=$(find . -maxdepth 1 -iname '*.zip' -print -quit)
+          set -euo pipefail
+          ZIP="$(find "$GITHUB_WORKSPACE" -maxdepth 1 -type f -iname '*.zip' -print -quit)"
           if [ -z "$ZIP" ]; then
-            echo "ZIP not found in repository root"
+            echo "ERROR: No source ZIP found in repository root."
             exit 1
           fi
-          mkdir source
-          unzip -q "$ZIP" -d source
+          mkdir -p "$GITHUB_WORKSPACE/source"
+          unzip -q "$ZIP" -d "$GITHUB_WORKSPACE/source"
+          echo "Extracted: $ZIP"
 
-      - name: Find Android project
+      - name: Locate Android project
+        shell: bash
         run: |
-          PROJECT_DIR=$(find "$GITHUB_WORKSPACE/source" \
-            -type f \( -name settings.gradle \
-            -o -name settings.gradle.kts \) \
-            -print -quit | xargs -r dirname)
+          set -euo pipefail
+          PROJECT_DIR="$(find "$GITHUB_WORKSPACE/source" -type f \
+            \( -name settings.gradle -o -name settings.gradle.kts \) \
+            -print -quit | xargs -r dirname)"
           if [ -z "$PROJECT_DIR" ]; then
-            echo "Gradle project not found"
+            echo "ERROR: No settings.gradle or settings.gradle.kts found."
+            find "$GITHUB_WORKSPACE/source" -maxdepth 4 -type f | head -100
             exit 1
           fi
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+          echo "Android project: $PROJECT_DIR"
 
-            - name: Set up Android SDK
+      - name: Set up Android SDK
         uses: android-actions/setup-android@v3
         with:
           cmdline-tools-version: 12266719
 
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.7'
-
-      - name: Install SDK packages
+      - name: Install Android SDK packages
+        shell: bash
         run: |
-          sdkmanager "platforms;android-36" \
-            "build-tools;36.0.0"
+          set -euo pipefail
+          sdkmanager --install "platforms;android-36" "build-tools;36.0.0"
 
       - name: Build debug APK
+        shell: bash
         run: |
+          set -euo pipefail
           cd "$PROJECT_DIR"
           if [ -f gradlew ]; then
             chmod +x gradlew
-            ./gradlew assembleDebug
+            ./gradlew --no-daemon assembleDebug
           else
-            gradle assembleDebug
+            echo "ERROR: Gradle wrapper gradlew is missing."
+            echo "The project must include its Gradle wrapper."
+            exit 1
           fi
 
-      - name: Upload APK
+      - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Android-debug-APK
+          name: Bhoomi-mitra-debug-APK
           path: source/**/build/outputs/apk/debug/*.apk
           if-no-files-found: error
-          
+          retention-days: 7
