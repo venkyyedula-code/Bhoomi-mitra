@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 """Bhunaksha node check: find polygon nodes closer than 0.61 m, preview, fix manually or automatically."""
+import logging
 import csv
 import traceback
 
@@ -374,8 +375,8 @@ class NodeCheckDialog(QDialog):
             try:
                 if b[0].scene() is not None:
                     return b[0]
-            except Exception:
-                pass
+            except Exception as _exc:
+                logging.getLogger(__name__).debug("%s", _exc)
         rb = TrackedBand(self.canvas, gtype)
         rb.setColor(color)
         rb.setWidth(width)
@@ -391,8 +392,8 @@ class NodeCheckDialog(QDialog):
         if b is not None:
             try:
                 b[0].reset(b[1])
-            except Exception:
-                pass
+            except Exception as _exc:
+                logging.getLogger(__name__).debug("%s", _exc)
 
     def _put_points(self, name, pts, color, icon, size=8, width=2):
         rb = self._band(name, GEOM_POINT, color, size, width, icon)
@@ -613,8 +614,8 @@ class NodeCheckDialog(QDialog):
                 self.canvas.setMapTool(self._prev_tool)
             elif self._pick_tool is not None:
                 self.canvas.unsetMapTool(self._pick_tool)
-        except Exception:
-            pass
+        except Exception as _exc:
+            logging.getLogger(__name__).debug("%s", _exc)
         self.raise_()
         self.activateWindow()
 
@@ -642,12 +643,12 @@ class NodeCheckDialog(QDialog):
             try:
                 rb.reset(gtype)
                 self.canvas.scene().removeItem(rb)
-            except Exception:
-                pass
+            except Exception as _exc:
+                logging.getLogger(__name__).debug("%s", _exc)
         self._bands = {}
         try:
             if self._prev_tool is not None and self.canvas.mapTool() is self._pick_tool:
                 self.canvas.setMapTool(self._prev_tool)
-        except Exception:
-            pass
+        except Exception as _exc:
+            logging.getLogger(__name__).debug("%s", _exc)
         super().closeEvent(ev)

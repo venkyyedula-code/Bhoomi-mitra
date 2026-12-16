@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 """Merge the selected polygons of a layer into one polygon (one click, undoable)."""
+import logging
 from qgis.core import QgsGeometry, QgsWkbTypes
 
 from .node_cleaner import tol_to_layer
@@ -45,8 +46,8 @@ def merged_geometry(layer, feats, gap_tol_m=0.001):
             grown = _polygons_only(grown)
             if not grown.isNull() and _part_count(grown) < _part_count(union):
                 union, closed = grown, True
-        except Exception:
-            pass
+        except Exception as _exc:
+            logging.getLogger(__name__).debug("%s", _exc)
     if not union.isGeosValid():
         fixed = _polygons_only(union.makeValid())
         if fixed.isNull():

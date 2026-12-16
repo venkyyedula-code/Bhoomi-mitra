@@ -9,6 +9,7 @@
 Every window's "Unit" box listens to this (see ui_kit.remember_choice), so changing the unit in one place
 changes it everywhere.
 """
+import logging
 from qgis.PyQt.QtCore import QObject, QSettings, pyqtSignal
 from qgis.PyQt.QtGui import QKeySequence
 try:                                      # Qt5 keeps QShortcut in QtWidgets, Qt6 (QGIS 4) in QtGui
@@ -72,5 +73,5 @@ def install_shortcut(widget, on_change=None):
                 on_change("Length unit: %s" % describe(u))
         sc.activated.connect(go)
         widget._unit_shortcut = sc
-    except Exception:
-        pass
+    except Exception as _exc:
+        logging.getLogger(__name__).debug("%s", _exc)

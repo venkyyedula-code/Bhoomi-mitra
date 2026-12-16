@@ -16,6 +16,7 @@ Keys (while this tool is active the keys are NOT passed on to QGIS, so they can 
   Delete     remove the last line (draw) / the selected point (adjust)
   Enter      finish, Esc cancel
 """
+import logging
 import math
 
 from qgis.PyQt.QtCore import QEvent, QObject, Qt, pyqtSignal
@@ -178,13 +179,13 @@ class RidgeTool(QgsMapTool):
         if app is not None:
             try:
                 app.removeEventFilter(self._guard)
-            except Exception:
-                pass
+            except Exception as _exc:
+                logging.getLogger(__name__).debug("%s", _exc)
 
     # ---- public API -----------------------------------------------------
     def all_lines(self):
         """Finished lines plus the line being drawn (if it has 2+ points)."""
-        out = [list(l) for l in self.lines]
+        out = [list(line) for line in self.lines]
         if len(self.cur) >= 2:
             out.append(list(self.cur))
         return out
@@ -290,13 +291,13 @@ class RidgeTool(QgsMapTool):
             rb.reset(GEOM_POINT if rb in (self._rb_pts, self._rb_vtx, self._rb_sel) else GEOM_LINE)
             try:
                 self.canvas_.scene().removeItem(rb)
-            except Exception:
-                pass
+            except Exception as _exc:
+                logging.getLogger(__name__).debug("%s", _exc)
         if self._snap is not None:
             try:
                 self._snap.setMatch(self._snap_match())
-            except Exception:
-                pass
+            except Exception as _exc:
+                logging.getLogger(__name__).debug("%s", _exc)
 
     @staticmethod
     def _snap_match():
@@ -538,10 +539,10 @@ class RidgeTool(QgsMapTool):
             self._rb_sel.reset(GEOM_POINT)
 
     def _show_preview(self, lines):
-        lines = [l for l in lines if len(l) >= 2]
+        lines = [line for line in lines if len(line) >= 2]
         if lines:
             self._rb_prev.setToGeometry(QgsGeometry.fromMultiPolylineXY(
-                [[_pt(t) for t in l] for l in lines]), None)
+                [[_pt(t) for t in line] for line in lines]), None)
         else:
             self._rb_prev.reset(GEOM_LINE)
 
@@ -640,7 +641,7 @@ class RidgeTool(QgsMapTool):
 
     def _pick(self, pt):
         tol = PICK_PX * self.canvas_.mapUnitsPerPixel()
-        i = lo.nearest_line([[_xy(p) for p in l] for l in self.lines], _xy(pt), tol)
+        i = lo.nearest_line([[_xy(p) for p in line] for line in self.lines], _xy(pt), tol)
         if i is None:
             return
         self.active = i
@@ -671,15 +672,15 @@ class RidgeTool(QgsMapTool):
         pt = self._snapped(e)
         if self.mode == "move" and self._p1 is not None:
             dx, dy = pt.x() - self._p1.x(), pt.y() - self._p1.y()
-            self._show_preview([lo.move_line(l, dx, dy) for l in self._targets_xy()])
+            self._show_preview([lo.move_line(line, dx, dy) for line in self._targets_xy()])
         elif self.mode == "mirror" and self._p1 is not None and self._p1.distance(pt) > 0:
             a, b = _xy(self._p1), _xy(pt)
-            self._show_preview([lo.mirror_line(l, a, b) for l in self._targets_xy()])
+            self._show_preview([lo.mirror_line(line, a, b) for line in self._targets_xy()])
             self._rb_axis.setToGeometry(QgsGeometry.fromPolylineXY([self._p1, pt]), None)
         elif self.mode == "offset":
             d = self._offset_for(pt)
             if d:
-                self._show_preview([lo.offset_line(l, d) for l in self._targets_xy()])
+                self._show_preview([lo.offset_line(line, d) for line in self._targets_xy()])
                 self.hint.emit("Offset: %.3f m (%s)" % (abs(d) * self.m_per_unit,
                                                       "left" if d > 0 else "right"))
 

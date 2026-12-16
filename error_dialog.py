@@ -6,6 +6,7 @@ Workflow: Detect errors -> pick one in the list (the map zooms to it and highlig
 Preview the proposed change -> fix it Automatically (tolerances) or Manually (choose how, or
 drag nodes) -> the list updates and shows what has been corrected.
 """
+import logging
 import math
 import traceback
 
@@ -104,8 +105,8 @@ class ErrorCorrectionDialog(QDialog):
         self._build_ui(kind, tab, preset)
         try:
             self.layer.layerModified.connect(self._layer_modified)
-        except Exception:
-            pass
+        except Exception as _exc:
+            logging.getLogger(__name__).debug("%s", _exc)
         # one click less: the first check starts by itself (selection, or a layer of moderate size)
         if self.layer.selectedFeatureCount() or self.layer.featureCount() <= 3000:
             QTimer.singleShot(0, self.detect)
@@ -773,8 +774,8 @@ class ErrorCorrectionDialog(QDialog):
             try:
                 if b[0].scene() is not None:
                     return b[0]
-            except Exception:
-                pass
+            except Exception as _exc:
+                logging.getLogger(__name__).debug("%s", _exc)
         rb = TrackedBand(self.canvas, gtype)
         if gtype == GEOM_POINT:
             rb.setColor(stroke or fill)
@@ -796,16 +797,16 @@ class ErrorCorrectionDialog(QDialog):
         if b is not None:
             try:
                 b[0].reset(b[1])
-            except Exception:
-                pass
+            except Exception as _exc:
+                logging.getLogger(__name__).debug("%s", _exc)
 
     def _remove_bands(self):
         for rb, gtype in self._bands.values():
             try:
                 rb.reset(gtype)
                 self.canvas.scene().removeItem(rb)
-            except Exception:
-                pass
+            except Exception as _exc:
+                logging.getLogger(__name__).debug("%s", _exc)
         self._bands = {}
 
     def _put(self, name, gtype, geom, **style):
@@ -853,8 +854,8 @@ class ErrorCorrectionDialog(QDialog):
         for m in self._markers:
             try:
                 self.canvas.scene().removeItem(m)
-            except Exception:
-                pass
+            except Exception as _exc:
+                logging.getLogger(__name__).debug("%s", _exc)
         self._markers = []
 
     def _highlight(self, e):
@@ -1002,8 +1003,8 @@ class ErrorCorrectionDialog(QDialog):
             self._put("ok_flash", GEOM_POINT, self._multipoint([pt]), fill=FIXED_COL, stroke=FIXED_COL,
                       icon=_RB_CIRCLE, size=22, width=4)
             QTimer.singleShot(1800, lambda: self._clear_band("ok_flash"))
-        except Exception:
-            pass
+        except Exception as _exc:
+            logging.getLogger(__name__).debug("%s", _exc)
 
     def _ignore_current(self):
         e = self._cur
@@ -1063,8 +1064,8 @@ class ErrorCorrectionDialog(QDialog):
                 self._tool.hint.connect(self.lbl_hint.setText)
                 try:
                     self._tool.deactivated.connect(lambda: self.btn_move.setChecked(False))
-                except Exception:
-                    pass
+                except Exception as _exc:
+                    logging.getLogger(__name__).debug("%s", _exc)
             self._tool_flags()
             self.canvas.setMapTool(self._tool)
             self.lbl_hint.setText("Drag a node of a polygon to its new place. Nodes shared with a neighbour "
@@ -1077,8 +1078,8 @@ class ErrorCorrectionDialog(QDialog):
                         self.canvas.setMapTool(self._prev_tool)
                     else:
                         self.canvas.unsetMapTool(self._tool)
-            except Exception:
-                pass
+            except Exception as _exc:
+                logging.getLogger(__name__).debug("%s", _exc)
 
     def _tool_flags(self, *_):
         if self._tool is not None:
@@ -1177,8 +1178,8 @@ class ErrorCorrectionDialog(QDialog):
         self._flash_timer.stop()
         try:
             self.layer.layerModified.disconnect(self._layer_modified)
-        except Exception:
-            pass
+        except Exception as _exc:
+            logging.getLogger(__name__).debug("%s", _exc)
         self._clear_markers()
         self._remove_bands()
         if self._tool is not None:
@@ -1188,7 +1189,7 @@ class ErrorCorrectionDialog(QDialog):
                     self.canvas.setMapTool(self._prev_tool)
                 else:
                     self.canvas.unsetMapTool(self._tool)
-            except Exception:
-                pass
+            except Exception as _exc:
+                logging.getLogger(__name__).debug("%s", _exc)
         self.canvas.refresh()
         super().closeEvent(ev)

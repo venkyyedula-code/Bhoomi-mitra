@@ -5,6 +5,7 @@ Unlike node_cleaner.analyse and topology_fixer.analyse (which compute a correcti
 only count what they changed), this module lists each error with its location so the
 dialog can show, zoom to and fix them one by one.  No GUI code.
 """
+import logging
 from qgis.core import QgsFeatureRequest, QgsGeometry, QgsRectangle, QgsSpatialIndex
 
 from . import errorscan as es
@@ -155,8 +156,8 @@ def _invalid_errors(geoms, scope):
             if errs:
                 w = errs[0].where()
                 pt, msg = (w.x(), w.y()), errs[0].what()
-        except Exception:
-            pass
+        except Exception as _exc:
+            logging.getLogger(__name__).debug("%s", _exc)
         if pt is None:
             pt = _pt_of(g)
         out.append(es.GeomError(es.INVALID, (fid,), pt, 0.0, {"fid": fid, "msg": msg}))

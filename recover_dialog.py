@@ -155,12 +155,12 @@ class RecoverDialog(SurveyDialog):
     # layers + records
     # ==================================================================
     def _fill_layers(self, preferred):
-        polys = [l for l in QgsProject.instance().mapLayers().values() if is_polygon_layer(l)]
+        polys = [lyr for lyr in QgsProject.instance().mapLayers().values() if is_polygon_layer(lyr)]
         pref = preferred.id() if preferred is not None and is_polygon_layer(preferred) else None
         self.cb_layer.blockSignals(True)
         self.cb_layer.clear()
-        for l in polys:
-            self.cb_layer.addItem(l.name(), l.id())
+        for lyr in polys:
+            self.cb_layer.addItem(lyr.name(), lyr.id())
         self.cb_layer.setCurrentIndex(max(self.cb_layer.findData(pref), 0) if pref else 0)
         self.cb_layer.blockSignals(False)
         self._layer_changed()

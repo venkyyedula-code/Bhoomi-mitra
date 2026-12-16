@@ -6,6 +6,7 @@
 * preview drawing on the map canvas (rubber bands, markers) that is always cleaned up,
 * writing the result to a new temporary layer or to an existing layer (one undoable edit).
 """
+import logging
 import traceback
 
 from qgis.PyQt.QtCore import Qt
@@ -229,8 +230,8 @@ class SurveyDialog(QDialog):
                     self.canvas.setMapTool(self._prev_tool)
                 else:
                     self.canvas.unsetMapTool(tool)
-        except Exception:
-            pass
+        except Exception as _exc:
+            logging.getLogger(__name__).debug("%s", _exc)
 
     # ---- preview ---------------------------------------------------------------
     def band(self, name, color, width, geom_type=GEOM_LINE, dash=False):
@@ -248,13 +249,13 @@ class SurveyDialog(QDialog):
                 fill.setAlpha(60)
                 try:
                     b.setFillColor(fill)
-                except Exception:
-                    pass
+                except Exception as _exc:
+                    logging.getLogger(__name__).debug("%s", _exc)
             if dash:
                 try:
                     b.setLineStyle(Qt.PenStyle.DashLine)
-                except Exception:
-                    pass
+                except Exception as _exc:
+                    logging.getLogger(__name__).debug("%s", _exc)
             self._bands[name] = b
         return b
 
@@ -299,8 +300,8 @@ class SurveyDialog(QDialog):
         for m in self._markers:
             try:
                 self.canvas.scene().removeItem(m)
-            except Exception:
-                pass
+            except Exception as _exc:
+                logging.getLogger(__name__).debug("%s", _exc)
         self._markers = []
 
     def clear_preview(self):
@@ -313,8 +314,8 @@ class SurveyDialog(QDialog):
         for b in self._bands.values():
             try:
                 self.canvas.scene().removeItem(b)
-            except Exception:
-                pass
+            except Exception as _exc:
+                logging.getLogger(__name__).debug("%s", _exc)
         self._bands = {}
 
     # ---- output layers -----------------------------------------------------------
@@ -394,8 +395,8 @@ class SurveyDialog(QDialog):
             try:
                 if self.canvas.mapTool() is t:
                     self.canvas.unsetMapTool(t)
-            except Exception:
-                pass
+            except Exception as _exc:
+                logging.getLogger(__name__).debug("%s", _exc)
         self.remove_preview_items()
 
     def done(self, r):                      # close button, Esc and the window's X all end up here
@@ -411,6 +412,6 @@ class SurveyDialog(QDialog):
         try:
             from .ui_kit import add_brand
             add_brand(self)
-        except Exception:
-            pass
+        except Exception as _exc:
+            logging.getLogger(__name__).debug("%s", _exc)
         super().showEvent(ev)

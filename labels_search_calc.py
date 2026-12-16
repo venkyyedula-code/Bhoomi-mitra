@@ -4,6 +4,7 @@
 No QGIS imports required so all expression generation, NULL-skipping, preview HTML,
 and search/suggestion matching can be unit-tested standalone.
 """
+import logging
 import re
 import unicodedata
 from html import escape as _esc
@@ -153,8 +154,8 @@ def clean_attr_value(val):
     try:
         if hasattr(val, "isNull") and val.isNull():
             return ""
-    except Exception:
-        pass
+    except Exception as _exc:
+        logging.getLogger(__name__).debug("%s", _exc)
     s = str(val).strip()
     return "" if s.upper() == "NULL" else s
 

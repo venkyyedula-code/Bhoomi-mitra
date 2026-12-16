@@ -9,6 +9,7 @@
 
 Both fill the same list, which can be copied to Excel or saved as a points layer.
 """
+import logging
 import traceback
 
 from qgis.PyQt.QtCore import Qt
@@ -65,8 +66,8 @@ class ChainageOffsetDialog(SurveyDialog):
         self._unit_changed()
         try:
             self.canvas.destinationCrsChanged.connect(self._refresh)
-        except Exception:
-            pass
+        except Exception as _exc:
+            logging.getLogger(__name__).debug("%s", _exc)
         self.btn_draw.setChecked(True)           # ready at once: click the START and END points of the line
         # (the second tab, 'Give distances', is the default as well)
 
@@ -461,8 +462,8 @@ class ChainageOffsetDialog(SurveyDialog):
             try:
                 foot, p = sc.polyline_point(self._line(), self._start_chainage() + self.c_m, self.o_m, self._side())
                 pts.extend([foot, p])
-            except Exception:
-                pass
+            except Exception as _exc:
+                logging.getLogger(__name__).debug("%s", _exc)
         g = QgsGeometry.fromMultiPointXY([QgsPointXY(x, y) for x, y in pts])
         g.transform(self._to_canvas_xf())
         ext = g.boundingBox()
@@ -481,8 +482,8 @@ class ChainageOffsetDialog(SurveyDialog):
             self.draw_lines("draft", [[foot, fp]], ORANGE, 2, True)
             self.lbl_last.setText("<b>Under the mouse</b> (click to add)<br>%s" % self._show_values(
                 chain - self._start_chainage(), off, side))
-        except Exception:
-            pass
+        except Exception as _exc:
+            logging.getLogger(__name__).debug("%s", _exc)
 
     def add_row(self, side=None):
         if self.base is None or self._frame_crs is None:
@@ -688,14 +689,14 @@ class ChainageOffsetDialog(SurveyDialog):
     def cleanup(self):
         try:
             self.canvas.destinationCrsChanged.disconnect(self._refresh)
-        except Exception:
-            pass
+        except Exception as _exc:
+            logging.getLogger(__name__).debug("%s", _exc)
         for btn, _t in self._btn_tool:
             btn.blockSignals(True)
             btn.setChecked(False)
             btn.blockSignals(False)
         try:
             self._draw.cleanup()
-        except Exception:
-            pass
+        except Exception as _exc:
+            logging.getLogger(__name__).debug("%s", _exc)
         super().cleanup()

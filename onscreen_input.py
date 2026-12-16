@@ -7,6 +7,7 @@
   backed()                                   Backspace on an empty box (= take the last point back)
 Typing a digit while the map has the focus also goes straight into the box (see CadTool.keyPressEvent).
 """
+import logging
 from qgis.PyQt.QtCore import QEvent, QObject, Qt, QTimer, pyqtSignal
 import os
 
@@ -58,8 +59,8 @@ class OnScreenBox(QFrame):
         try:
             canvas.extentsChanged.connect(self._place)
             self.destroyed.connect(lambda *_: self._drop_extents_link())
-        except Exception:
-            pass
+        except Exception as _exc:
+            logging.getLogger(__name__).debug("%s", _exc)
 
     # ------------------------------------------------------------------
     def ask(self, prompt, map_pt=None, hint="", text=""):
@@ -130,8 +131,8 @@ class OnScreenBox(QFrame):
                     best = (x, y)
             if best is not None:
                 self.move(best[0], best[1])
-        except Exception:
-            pass
+        except Exception as _exc:
+            logging.getLogger(__name__).debug("%s", _exc)
 
     def feed(self, ev):
         """Pass a key press of the map canvas into the box."""
@@ -139,8 +140,8 @@ class OnScreenBox(QFrame):
         try:
             from qgis.PyQt.QtWidgets import QApplication
             QApplication.sendEvent(self.edit, ev)
-        except Exception:
-            pass
+        except Exception as _exc:
+            logging.getLogger(__name__).debug("%s", _exc)
 
     def eventFilter(self, obj, ev):
         if obj is self.edit and ev.type() == QEvent.Type.KeyPress:
@@ -163,5 +164,5 @@ class OnScreenBox(QFrame):
     def _drop_extents_link(self):
         try:
             self.canvas.extentsChanged.disconnect(self._place)
-        except Exception:
-            pass
+        except Exception as _exc:
+            logging.getLogger(__name__).debug("%s", _exc)

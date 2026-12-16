@@ -5,6 +5,7 @@ after its window or tool is gone (a drawn line, circle or marker that cannot be 
   TrackedBand / TrackedMarker   drop-in replacements of QgsRubberBand / QgsVertexMarker
   purge(canvas)                 take every registered item off the canvas (the owner windows draw again on demand)
 """
+import logging
 import weakref
 
 from qgis.gui import QgsRubberBand, QgsVertexMarker
@@ -44,8 +45,8 @@ def purge(canvas=None):
         try:
             try:
                 it.reset()                    # rubber bands: empty the geometry
-            except Exception:
-                pass
+            except Exception as _exc:
+                logging.getLogger(__name__).debug("%s", _exc)
             sc = it.scene()
             if sc is None and canvas is not None:
                 sc = canvas.scene()
@@ -57,12 +58,12 @@ def purge(canvas=None):
         except Exception:
             try:
                 it.hide()
-            except Exception:
-                pass
+            except Exception as _exc:
+                logging.getLogger(__name__).debug("%s", _exc)
     _items[:] = [r for r in _items if r() is not None]
     if canvas is not None:
         try:
             canvas.refresh()
-        except Exception:
-            pass
+        except Exception as _exc:
+            logging.getLogger(__name__).debug("%s", _exc)
     return n

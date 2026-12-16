@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 """Print setup window: pick the polygon layer and the LPM numbers, fill the header, press Create layout."""
+import logging
 import os
 import traceback
 
@@ -56,8 +57,8 @@ class HistoryCombo(QComboBox):
         self.setMinimumContentsLength(14)
         try:
             self.lineEdit().setPlaceholderText(placeholder)
-        except Exception:
-            pass
+        except Exception as _exc:
+            logging.getLogger(__name__).debug("%s", _exc)
         hist = self._history()
         self.addItems(hist)
         last = QSettings().value(_KEY % (key + "_last"), default)
@@ -495,14 +496,14 @@ class PrintDialog(QDialog):
             if last is not None:
                 try:
                     self.iface.openLayoutDesigner(last)
-                except Exception:
-                    pass
+                except Exception as _exc:
+                    logging.getLogger(__name__).debug("%s", _exc)
         else:
             self._set_status("<br>".join(dict.fromkeys(notes)) or "Nothing was created.", "error")
 
     def done(self, r):
         try:
             self._timer.stop()
-        except Exception:
-            pass
+        except Exception as _exc:
+            logging.getLogger(__name__).debug("%s", _exc)
         super().done(r)

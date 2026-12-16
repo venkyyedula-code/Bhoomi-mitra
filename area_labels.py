@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 """Text labels drawn on the map canvas ("1: 0.5123 ac" on every part) - the live 'dynamic extent'."""
+import logging
 from qgis.PyQt.QtCore import QRectF
 from qgis.PyQt.QtGui import QBrush, QColor, QFont, QPainter, QPainterPath, QPen
 from qgis.gui import QgsMapCanvasItem
@@ -38,11 +39,11 @@ class AreaLabels(QgsMapCanvasItem):
                 painter.setPen(QPen(QColor(255, 255, 255), 4))
                 painter.drawPath(path)
                 painter.fillPath(path, QBrush(QColor(20, 20, 20)))
-        except Exception:
-            pass
+        except Exception as _exc:
+            logging.getLogger(__name__).debug("%s", _exc)
 
     def remove(self):
         try:
             self._canvas.scene().removeItem(self)
-        except Exception:
-            pass
+        except Exception as _exc:
+            logging.getLogger(__name__).debug("%s", _exc)

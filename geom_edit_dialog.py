@@ -6,6 +6,7 @@
    of the axis (snapping).  Offset: type a distance and choose the side.
 3. The orange preview follows every change; press the green button to apply (one undoable edit).
 """
+import logging
 import time
 import traceback
 
@@ -213,8 +214,8 @@ class GeomEditDialog(SurveyDialog):
         if self.layer is not None:
             try:
                 self.layer.selectionChanged.disconnect(self._sel_changed)
-            except Exception:
-                pass
+            except Exception as _exc:
+                logging.getLogger(__name__).debug("%s", _exc)
         self.layer = QgsProject.instance().mapLayer(self.cb_layer.currentData() or "")
         self.kind = layer_kind(self.layer) if self.layer is not None else None
         self._pick = None
@@ -480,8 +481,8 @@ class GeomEditDialog(SurveyDialog):
             if gt == GEOM_POINT:
                 try:
                     b.setIconSize(10)
-                except Exception:
-                    pass
+                except Exception as _exc:
+                    logging.getLogger(__name__).debug("%s", _exc)
             b.reset(gt)
             b.setToGeometry(QgsGeometry.collectGeometry([g for _f, g in res]), self.layer)
         more = " (preview of the first %d)" % MAX_PREVIEW if n > MAX_PREVIEW else ""
@@ -558,14 +559,14 @@ class GeomEditDialog(SurveyDialog):
         if self.layer is not None:
             try:
                 self.layer.selectionChanged.disconnect(self._sel_changed)
-            except Exception:
-                pass
+            except Exception as _exc:
+                logging.getLogger(__name__).debug("%s", _exc)
         for b in (self.btn_pick, self.btn_move2, self.btn_axis):
             b.blockSignals(True)
             b.setChecked(False)
             b.blockSignals(False)
         try:
             self._two.cleanup()
-        except Exception:
-            pass
+        except Exception as _exc:
+            logging.getLogger(__name__).debug("%s", _exc)
         super().cleanup()

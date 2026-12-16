@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """Manual adjustment: drag a node of a polygon; nodes shared with neighbours move together
 and can snap to other nodes.  The result is previewed while dragging and handed to the dialog."""
+import logging
 import math
 
 from qgis.PyQt.QtCore import Qt, pyqtSignal
@@ -207,5 +208,5 @@ class NodeMoveTool(QgsMapTool):
         for item in (self._hover, self._snapmk, self._rb):
             try:
                 self.canvas_.scene().removeItem(item)
-            except Exception:
-                pass
+            except Exception as _exc:
+                logging.getLogger(__name__).debug("%s", _exc)

@@ -5,6 +5,7 @@ All the work is done in a local metric *frame*, so a typed 12 m is 12 m on the g
 (planar grid metres when the project ellipsoid is "None" and the layer CRS is projected, otherwise
 a local azimuthal-equidistant frame, the same rule as the rest of the plugin).
 """
+import logging
 from qgis.core import QgsGeometry, QgsPointXY
 
 from . import line_ops as lo
@@ -79,8 +80,8 @@ def mirror(geom, a, b):
                 h.forceRHR()
             if h.isGeosValid():
                 g = h
-        except Exception:
-            pass
+        except Exception as _exc:
+            logging.getLogger(__name__).debug("%s", _exc)
     return g
 
 
@@ -105,8 +106,8 @@ def offset(geom, dist, side=LEFT_OUT):
     g = QgsGeometry(geom)
     try:
         g.convertToStraightSegment()
-    except Exception:
-        pass
+    except Exception as _exc:
+        logging.getLogger(__name__).debug("%s", _exc)
     if kind == "line":
         sign = 1.0 if side == LEFT_OUT else -1.0
         lines = g.asMultiPolyline() if g.isMultipart() else [g.asPolyline()]

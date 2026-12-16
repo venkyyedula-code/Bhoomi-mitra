@@ -3,6 +3,7 @@
 
 Steps shown to the user:  1 draw  ->  2 adjust / check the areas  ->  3 split.
 """
+import logging
 import math
 
 from qgis.PyQt.QtCore import Qt, QTimer
@@ -252,8 +253,8 @@ class RidgeDialog(QDialog):
         try:
             for sig in (self.layer.geometryChanged, self.layer.featureAdded, self.layer.featureDeleted):
                 sig.connect(self._drop_index)
-        except Exception:
-            pass
+        except Exception as _exc:
+            logging.getLogger(__name__).debug("%s", _exc)
         lg.addStretch()
         tabs.addTab(to, "Options")
 
@@ -341,8 +342,8 @@ class RidgeDialog(QDialog):
                 pg = self.parent().geometry() if self.parent() is not None else None
                 if pg is not None:
                     self.move(max(pg.left(), pg.right() - self.width() - 24), pg.top() + 110)
-            except Exception:
-                pass
+            except Exception as _exc:
+                logging.getLogger(__name__).debug("%s", _exc)
 
     @staticmethod
     def _num(lo, hi):
@@ -419,8 +420,8 @@ class RidgeDialog(QDialog):
                 self.canvas.setMapTool(self._prev_tool)
             else:
                 self.canvas.unsetMapTool(self.tool)
-        except Exception:
-            pass
+        except Exception as _exc:
+            logging.getLogger(__name__).debug("%s", _exc)
         super().closeEvent(e)
 
     # ------------------------------------------------------------------
@@ -438,8 +439,8 @@ class RidgeDialog(QDialog):
             rb.reset(GEOM_POLYGON)
             try:
                 self.canvas.scene().removeItem(rb)
-            except Exception:
-                pass
+            except Exception as _exc:
+                logging.getLogger(__name__).debug("%s", _exc)
         self._rbs = []
 
     def _schedule(self, *_):
@@ -463,11 +464,11 @@ class RidgeDialog(QDialog):
         Nothing has to be selected first (unless 'Only the selected polygons' is ticked in Options)."""
         if self.chk_only_sel.isChecked():
             return [f for f in self.layer.getSelectedFeatures() if f.hasGeometry()]
-        segs = [l for l in self._lines_in_layer_crs() if len(l) >= 2]
+        segs = [line for line in self._lines_in_layer_crs() if len(line) >= 2]
         if not segs:
             return []
         try:
-            lg = QgsGeometry.fromMultiPolylineXY([[QgsPointXY(x, y) for x, y in l] for l in segs])
+            lg = QgsGeometry.fromMultiPolylineXY([[QgsPointXY(x, y) for x, y in line] for line in segs])
             out = []
             tol_m = self.sp_ext.value()
             for fid in sorted(self._index().intersects(lg.boundingBox())):
@@ -479,8 +480,8 @@ class RidgeDialog(QDialog):
                 try:
                     if not polygon_needs_cut(self.layer, f.geometry(), segs, tol_m):
                         continue
-                except Exception:
-                    pass                                 # when in doubt keep the polygon (old behaviour)
+                except Exception as _exc:
+                    logging.getLogger(__name__).debug("%s", _exc)
                 out.append(f)
             return out
         except Exception:
@@ -584,8 +585,8 @@ class RidgeDialog(QDialog):
                 try:
                     pos = xf.transform(g.pointOnSurface().asPoint())
                     labels.append((pos, "%d: %.3f %s" % (i + 1, areas[i], short)))
-                except Exception:
-                    pass
+                except Exception as _exc:
+                    logging.getLogger(__name__).debug("%s", _exc)
             if not shown:
                 shown = True
                 self._pieces, self._areas, self._cut_fid = pieces, areas, feat.id()
@@ -606,7 +607,7 @@ class RidgeDialog(QDialog):
 
     @staticmethod
     def _to_xy(lines):
-        return [list(l) for l in lines]
+        return [list(line) for line in lines]
 
     # ------------------------------------------------------------------
     # exact area: slide the selected point until the chosen part has the typed area
@@ -676,7 +677,7 @@ class RidgeDialog(QDialog):
         want_sign = _side_sign(base, ref_pt)
 
         def area_at(t):
-            trial = [list(l) for l in lines]
+            trial = [list(line) for line in lines]
             trial[li] = rf.set_vertex(base, vi, move(t))
             try:
                 pcs = ridge_preview(self.layer, geom, trial, ext, False)["pieces"]

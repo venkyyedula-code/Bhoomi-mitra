@@ -1,3 +1,4 @@
+import logging
 # -*- coding: utf-8 -*-
 import re
 
@@ -340,8 +341,8 @@ class SplitterDialog(QDialog):
             self.resize(w, h)
             self.setSizeGripEnabled(True)
             self.move(geo.left() + (geo.width() - w) // 2, geo.top() + (geo.height() - h) // 3)
-        except Exception:
-            pass
+        except Exception as _exc:
+            logging.getLogger(__name__).debug("%s", _exc)
 
     def _direction(self):
         for k, b in self.dir_buttons.items():
@@ -357,8 +358,8 @@ class SplitterDialog(QDialog):
             if self.cb_by.currentIndex() == 1 and self._unit_key() in ("m", "lk", "ml"):
                 from . import unit_pref                 # the plugin-wide unit follows this choice
                 unit_pref.set_unit(self._unit_key())
-        except Exception:
-            pass
+        except Exception as _exc:
+            logging.getLogger(__name__).debug("%s", _exc)
 
     def _pick_global_unit(self, unit=None):
         from . import unit_pref
@@ -373,15 +374,15 @@ class SplitterDialog(QDialog):
         try:
             from . import unit_pref
             unit_pref.bus.changed.disconnect(self._global_unit_changed)
-        except Exception:
-            pass
+        except Exception as _exc:
+            logging.getLogger(__name__).debug("%s", _exc)
 
     def _global_unit_changed(self, unit):
         try:
             if self.cb_by.currentIndex() == 1 and self._unit_key() != unit:
                 self._pick_global_unit(unit)
-        except RuntimeError:                          # window already closed
-            pass
+        except RuntimeError as _exc:  # window already closed
+            logging.getLogger(__name__).debug("%s", _exc)
 
     def _by_changed(self, *_):
         self._choices = LENGTH_CHOICES if self.cb_by.currentIndex() == 1 else AREA_CHOICES
@@ -466,8 +467,8 @@ class SplitterDialog(QDialog):
                     try:
                         tot = ground_area(self._layer, geom, self._area_key())
                         extra = " (%.*f %s)" % (d, tot * rem / 100.0, au)
-                    except Exception:
-                        pass
+                    except Exception as _exc:
+                        logging.getLogger(__name__).debug("%s", _exc)
                 self._show_rest("You entered %.4g %% of 100 %%. <b>Part %d = remaining %.4g %%%s</b>"
                                 % (sum(vals), n + 1, rem, extra))
             elif abs(rem) <= 1e-6:
@@ -489,8 +490,8 @@ class SplitterDialog(QDialog):
                 else:
                     self._show_rest("<b>Entered sum (%.*f %s) exceeds polygon area (%.*f %s).</b>"
                                     % (d, sum(vals), u, d, tot, u), "error")
-            except Exception:
-                pass
+            except Exception as _exc:
+                logging.getLogger(__name__).debug("%s", _exc)
 
     def _unit_key(self):
         return self._choices[self.cb_units.currentIndex()][1]
@@ -502,8 +503,8 @@ class SplitterDialog(QDialog):
         try:
             from qgis.PyQt.QtCore import QSettings
             QSettings().setValue("acre_polygon_splitter/default/split_rs_unit", str(self.cb_rs_unit.currentData()))
-        except Exception:
-            pass
+        except Exception as _exc:
+            logging.getLogger(__name__).debug("%s", _exc)
 
     def _values_now(self):
         """The numbers that drive the split in the 'parts' and 'resurvey' ways (None when not usable)."""
@@ -747,6 +748,6 @@ class SplitterDialog(QDialog):
     def done(self, r):
         try:
             self._timer.stop()
-        except Exception:
-            pass
+        except Exception as _exc:
+            logging.getLogger(__name__).debug("%s", _exc)
         super().done(r)

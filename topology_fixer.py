@@ -4,6 +4,7 @@
 Works on the selected polygons *and every polygon touching them*, so the
 shared boundaries stay identical on both sides.  No GUI code.
 """
+import logging
 from qgis.core import (Qgis, QgsFeatureRequest, QgsGeometry, QgsSpatialIndex, QgsWkbTypes)
 
 from .node_cleaner import build_geometry, polygons_xy
@@ -28,8 +29,8 @@ def _buffer(g, d):
     """Mitre-join buffer (keeps corners sharp) with fallbacks for older/newer QGIS."""
     try:
         return g.buffer(d, 4, Qgis.EndCapStyle.Flat, Qgis.JoinStyle.Miter, 5.0)
-    except Exception:
-        pass
+    except Exception as _exc:
+        logging.getLogger(__name__).debug("%s", _exc)
     try:
         return g.buffer(d, 4, 2, 2, 5.0)
     except Exception:

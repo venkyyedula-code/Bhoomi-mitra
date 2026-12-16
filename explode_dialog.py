@@ -6,6 +6,7 @@
                             the other layers you tick), all with exactly the same coordinate on both sides.
 * Super explode           - both of the above.
 """
+import logging
 import traceback
 
 from qgis.PyQt.QtCore import Qt
@@ -26,8 +27,8 @@ def _lines_of(geom):
     """[[(x, y), ...], ...] of a line or polygon geometry (rings count as closed lines)."""
     try:
         geom.convertToStraightSegment()
-    except Exception:
-        pass
+    except Exception as _exc:
+        logging.getLogger(__name__).debug("%s", _exc)
     t = QgsWkbTypes.geometryType(geom.wkbType())
     out = []
     if t == GEOM_LINE:

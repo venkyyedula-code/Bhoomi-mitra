@@ -6,6 +6,7 @@ several layers show together (priority, overlap handling, no obstacle effect, wh
 Search: any layer / any attribute, several words in any order, ranked results, arrow-key browsing with
 auto zoom, select matches, open the attribute table.
 """
+import logging
 import json
 import traceback
 
@@ -48,7 +49,8 @@ def _enum(*paths):
             for p in parts[1:]:
                 o = getattr(o, p)
             return o
-        except (AttributeError, KeyError):
+        except (AttributeError, KeyError) as _exc:
+            logging.getLogger(__name__).debug("%s", _exc)
             continue
     return None
 
@@ -460,8 +462,8 @@ class LabelsSearchDialog(QDialog):
                     return True
                 if k == Qt.Key.Key_Escape:
                     self._clear_flash()
-        except Exception:
-            pass
+        except Exception as _exc:
+            logging.getLogger(__name__).debug("%s", _exc)
         return super().eventFilter(obj, ev)
 
     # ==================================================================
@@ -472,8 +474,8 @@ class LabelsSearchDialog(QDialog):
         for sig, slot in self._conns:
             try:
                 sig.disconnect(slot)
-            except Exception:
-                pass
+            except Exception as _exc:
+                logging.getLogger(__name__).debug("%s", _exc)
         self._conns = []
         for lyr in layers:
             slot = (lambda *_a, lid=lyr.id(): self._bump(lid))
@@ -484,8 +486,8 @@ class LabelsSearchDialog(QDialog):
                 try:
                     sig.connect(slot)
                     self._conns.append((sig, slot))
-                except Exception:
-                    pass
+                except Exception as _exc:
+                    logging.getLogger(__name__).debug("%s", _exc)
 
     def _bump(self, lid):
         self._ver[lid] = self._ver.get(lid, 0) + 1
@@ -585,8 +587,8 @@ class LabelsSearchDialog(QDialog):
             raw = lyr.customProperty(_PROP, "")
             if raw:
                 self._load_cfg(json.loads(raw))
-        except Exception:
-            pass
+        except Exception as _exc:
+            logging.getLogger(__name__).debug("%s", _exc)
         self._refresh_preview()
 
     def _populate_attr_row(self, r, cfg):
@@ -800,30 +802,30 @@ class LabelsSearchDialog(QDialog):
         if val is not None:
             try:
                 pal.placement = val
-            except Exception:
-                pass
+            except Exception as _exc:
+                logging.getLogger(__name__).debug("%s", _exc)
         if not is_line and pos != "over":
             q = {"above": "Above", "below": "Below", "right": "Right", "left": "Left"}[pos]
             qv = _enum("Qgis.LabelQuadrantPosition.%s" % q, "QgsPalLayerSettings.QuadrantPosition.Quadrant%s" % q)
             if qv is not None:
                 try:
                     pal.quadOffset = qv
-                except Exception:
-                    pass
+                except Exception as _exc:
+                    logging.getLogger(__name__).debug("%s", _exc)
         try:
             pal.priority = int(o["priority"])
-        except Exception:
-            pass
+        except Exception as _exc:
+            logging.getLogger(__name__).debug("%s", _exc)
         if not is_line:
             for attr in ("centroidWhole", "centroidInside"):   # label stays put, and inside, while panning / zooming
                 try:
                     setattr(pal, attr, True)
-                except Exception:
-                    pass
+                except Exception as _exc:
+                    logging.getLogger(__name__).debug("%s", _exc)
             try:
                 pal.fitInPolygonOnly = bool(o["fit"])
-            except Exception:
-                pass
+            except Exception as _exc:
+                logging.getLogger(__name__).debug("%s", _exc)
         if o["no_obstacle"]:
             try:
                 ob = pal.obstacleSettings()
@@ -832,8 +834,8 @@ class LabelsSearchDialog(QDialog):
             except Exception:
                 try:
                     pal.obstacle = False
-                except Exception:
-                    pass
+                except Exception as _exc:
+                    logging.getLogger(__name__).debug("%s", _exc)
         mode = o["overlap"]
         done = False
         handling = {"prevent": "PreventOverlap", "if_required": "AllowOverlapIfRequired",
@@ -845,13 +847,13 @@ class LabelsSearchDialog(QDialog):
                 ps.setOverlapHandling(hv)
                 pal.setPlacementSettings(ps)
                 done = True
-            except Exception:
-                pass
+            except Exception as _exc:
+                logging.getLogger(__name__).debug("%s", _exc)
         if not done and mode != "prevent":                     # older QGIS: "show all labels"
             try:
                 pal.displayAll = True
-            except Exception:
-                pass
+            except Exception as _exc:
+                logging.getLogger(__name__).debug("%s", _exc)
         try:
             if o["scale"] > 0:
                 pal.scaleVisibility = True
@@ -859,15 +861,15 @@ class LabelsSearchDialog(QDialog):
                 pal.maximumScale = 0.0
             else:
                 pal.scaleVisibility = False
-        except Exception:
-            pass
+        except Exception as _exc:
+            logging.getLogger(__name__).debug("%s", _exc)
         a = {"center": ("Center", "MultiCenter"), "left": ("Left", "MultiLeft"), "right": ("Right", "MultiRight")}[o["align"]]
         av = _enum("Qgis.LabelMultiLineAlignment.%s" % a[0], "QgsPalLayerSettings.MultiLineAlign.%s" % a[1])
         if av is not None:
             try:
                 pal.multilineAlign = av
-            except Exception:
-                pass
+            except Exception as _exc:
+                logging.getLogger(__name__).debug("%s", _exc)
 
     @staticmethod
     def _text_format(o, font, size, color, bold, italic):
@@ -880,8 +882,8 @@ class LabelsSearchDialog(QDialog):
         fmt.setColor(QColor(color))
         try:
             fmt.setLineHeight(float(o["spacing"]))
-        except Exception:
-            pass
+        except Exception as _exc:
+            logging.getLogger(__name__).debug("%s", _exc)
         if o["halo"]:
             buf = QgsTextBufferSettings()
             buf.setEnabled(True)
@@ -940,8 +942,8 @@ class LabelsSearchDialog(QDialog):
             cfg["pos_resolved"] = pos
             lyr.setCustomProperty(_PROP, json.dumps(cfg))
             lyr.triggerRepaint()
-        except Exception:
-            pass
+        except Exception as _exc:
+            logging.getLogger(__name__).debug("%s", _exc)
 
     def _apply_labels(self):
         lyr = self._lbl_layer()
@@ -983,8 +985,8 @@ class LabelsSearchDialog(QDialog):
                     props.setProperty(QgsPalLayerSettings.Property.OffsetXY,
                                       QgsProperty.fromExpression("array(0, %s)" % sp["y_offset_expr"]))
                     pal.setDataDefinedProperties(props)
-                except Exception:
-                    pass
+                except Exception as _exc:
+                    logging.getLogger(__name__).debug("%s", _exc)
                 rule = QgsRuleBasedLabeling.Rule(pal)
                 rule.setDescription(sp["description"])
                 rule.setFilterExpression(sp["filter"])
@@ -997,8 +999,8 @@ class LabelsSearchDialog(QDialog):
             cfg["items"] = cfgs
             cfg["pos_resolved"] = o["pos_resolved"]
             lyr.setCustomProperty(_PROP, json.dumps(cfg))
-        except Exception:
-            pass
+        except Exception as _exc:
+            logging.getLogger(__name__).debug("%s", _exc)
         lyr.triggerRepaint()
         self.canvas.refresh()
         self._refresh_layer_captions()
@@ -1354,8 +1356,8 @@ class LabelsSearchDialog(QDialog):
             try:
                 self._flash_band.reset(GEOM_POLYGON)
                 self._flash_band.hide()
-            except Exception:
-                pass
+            except Exception as _exc:
+                logging.getLogger(__name__).debug("%s", _exc)
 
     def showEvent(self, ev):
         super().showEvent(ev)
@@ -1369,8 +1371,8 @@ class LabelsSearchDialog(QDialog):
                 self.activateWindow()
                 self.ed_search.setFocus()
                 self.ed_search.selectAll()
-        except RuntimeError:
-            pass
+        except RuntimeError as _exc:
+            logging.getLogger(__name__).debug("%s", _exc)
 
     def done(self, r):
         self._flash_timer.stop()
@@ -1379,15 +1381,15 @@ class LabelsSearchDialog(QDialog):
         for sig, slot in self._conns:
             try:
                 sig.disconnect(slot)
-            except Exception:
-                pass
+            except Exception as _exc:
+                logging.getLogger(__name__).debug("%s", _exc)
         self._conns = []
         if self._flash_band is not None:
             try:
                 sc = self.canvas.scene()
                 if sc is not None:
                     sc.removeItem(self._flash_band)
-            except Exception:
-                pass
+            except Exception as _exc:
+                logging.getLogger(__name__).debug("%s", _exc)
             self._flash_band = None
         super().done(r)

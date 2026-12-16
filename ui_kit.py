@@ -8,6 +8,7 @@
 * busy_cursor()- safe wait-cursor context manager for longer scans / exports
 * scroll_wrap() - wraps a widget in a frameless vertical scroll area for small screens
 """
+import logging
 from contextlib import contextmanager
 
 from qgis.PyQt.QtCore import QEvent, QObject, QSettings, Qt, pyqtSignal
@@ -179,8 +180,8 @@ def show_steps_again():
         s.setValue("acre_polygon_splitter/hide_all_steps", False)
         for k in [k for k in s.allKeys() if k.startswith("acre_polygon_splitter/hide_steps/")]:
             s.remove(k)
-    except Exception:
-        pass
+    except Exception as _exc:
+        logging.getLogger(__name__).debug("%s", _exc)
 
 
 class StepBanner(QFrame):
@@ -218,8 +219,8 @@ class StepBanner(QFrame):
         self.setVisible(False)
         try:
             QSettings().setValue(_KEY % self.key, True)
-        except Exception:
-            pass
+        except Exception as _exc:
+            logging.getLogger(__name__).debug("%s", _exc)
 
 
 def add_banner(dialog, key, text):
@@ -348,15 +349,15 @@ def remember_choice(combo, key):
                 unit_pref.set_unit(str(d))
             else:
                 QSettings().setValue(_DEF % key, str(d if d is not None else combo.currentText()))
-        except Exception:
-            pass
+        except Exception as _exc:
+            logging.getLogger(__name__).debug("%s", _exc)
     combo.currentIndexChanged.connect(save)
     if shared:
         _follow_shared_unit(combo)
     try:
         combo.setToolTip((combo.toolTip() + "\n" if combo.toolTip() else "") + "Your choice is remembered for next time.")
-    except Exception:
-        pass
+    except Exception as _exc:
+        logging.getLogger(__name__).debug("%s", _exc)
 
 
 def _follow_shared_unit(combo):
@@ -369,14 +370,14 @@ def _follow_shared_unit(combo):
                     if combo.currentIndex() != i:
                         combo.setCurrentIndex(i)
                     return
-        except RuntimeError:                          # the window is gone
-            pass
+        except RuntimeError as _exc:  # the window is gone
+            logging.getLogger(__name__).debug("%s", _exc)
 
     def gone(*_):
         try:
             unit_pref.bus.changed.disconnect(on_change)
-        except Exception:
-            pass
+        except Exception as _exc:
+            logging.getLogger(__name__).debug("%s", _exc)
     unit_pref.bus.changed.connect(on_change)
     combo.destroyed.connect(gone)
 
@@ -397,8 +398,8 @@ def fit_dialog(dlg, w, h, corner=False):
     except Exception:
         try:
             dlg.resize(w, h)
-        except Exception:
-            pass
+        except Exception as _exc:
+            logging.getLogger(__name__).debug("%s", _exc)
 
 
 def brand_strip(title=""):
@@ -536,16 +537,16 @@ def apply_theme(dialog):
     dialog._theme_done = True
     try:
         dialog.setWindowIcon(logo_icon())
-    except Exception:
-        pass
+    except Exception as _exc:
+        logging.getLogger(__name__).debug("%s", _exc)
     try:
         dialog.setStyleSheet(theme_qss() + " " + (dialog.styleSheet() or ""))
-    except Exception:
-        pass
+    except Exception as _exc:
+        logging.getLogger(__name__).debug("%s", _exc)
     try:
         add_brand(dialog)
-    except Exception:
-        pass
+    except Exception as _exc:
+        logging.getLogger(__name__).debug("%s", _exc)
 
 
 class _ThemeFilter(QObject):
@@ -562,8 +563,8 @@ class _ThemeFilter(QObject):
                     if not (obj.windowTitle() or "").startswith("Bhoomi Mitra"):
                         t = obj.windowTitle() or ""
                         obj.setWindowTitle("Bhoomi Mitra \u2013 " + t if t else "Bhoomi Mitra")
-        except Exception:
-            pass
+        except Exception as _exc:
+            logging.getLogger(__name__).debug("%s", _exc)
         return False
 
 
@@ -580,5 +581,5 @@ def remove_theme(f):
     if app is not None and f is not None:
         try:
             app.removeEventFilter(f)
-        except Exception:
-            pass
+        except Exception as _exc:
+            logging.getLogger(__name__).debug("%s", _exc)

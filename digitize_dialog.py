@@ -7,6 +7,7 @@ Two ways for every object (pick the METHOD at the top of each tab):
     click (a line: right-click or Enter).  Backspace takes the last point back, Esc cancels.
   * Type values - lengths / directions / radius / coordinates in meters, Gunter's links or metric links.
 """
+import logging
 import math
 import traceback
 
@@ -116,8 +117,8 @@ class DigitizeDialog(SurveyDialog):
         self._method_changed()
         try:
             self.iface.currentLayerChanged.connect(self._on_active_layer_changed)
-        except Exception:
-            pass
+        except Exception as _exc:
+            logging.getLogger(__name__).debug("%s", _exc)
 
     # ==================================================================
     # helpers to build the inputs
@@ -524,8 +525,8 @@ class DigitizeDialog(SurveyDialog):
         try:                                              # the Draw button reopens on this tool next time
             from qgis.PyQt.QtCore import QSettings
             QSettings().setValue("acre_polygon_splitter/default/dig_tab", self.tabs.currentIndex())
-        except Exception:
-            pass
+        except Exception as _exc:
+            logging.getLogger(__name__).debug("%s", _exc)
         self._fill_layers()
         self._method_changed()
 
@@ -537,8 +538,8 @@ class DigitizeDialog(SurveyDialog):
                 from qgis.PyQt.QtCore import QSettings
                 QSettings().setValue("acre_polygon_splitter/default/dig_method_" + save,
                                      self.cb_method[save].currentData())
-            except Exception:
-                pass
+            except Exception as _exc:
+                logging.getLogger(__name__).debug("%s", _exc)
         self._sync_mode_buttons()
         self.guide, self.tri_stage, self.box_mode = None, None, None
         self.box.stop()
@@ -812,8 +813,8 @@ class DigitizeDialog(SurveyDialog):
             try:
                 ring = dc.circle_ring(self._fp(last), g["r"], 96)
                 self.draw_lines("guide", [ring + [ring[0]]], BLUE, 2, True)
-            except Exception:
-                pass
+            except Exception as _exc:
+                logging.getLogger(__name__).debug("%s", _exc)
 
     def _cad_finished(self):
         t, m = self._tab(), self._method()
@@ -886,8 +887,8 @@ class DigitizeDialog(SurveyDialog):
             for i, p in enumerate(self.plist, 1):
                 q = back.transform(p)
                 self.lst_pts.addItem("%d.  %.6f,  %.6f" % (i, q.x(), q.y()))
-        except Exception:
-            pass
+        except Exception as _exc:
+            logging.getLogger(__name__).debug("%s", _exc)
 
     # ==================================================================
     # typed line legs
@@ -1058,12 +1059,12 @@ class DigitizeDialog(SurveyDialog):
             self._rb_pts.setWidth(4)
             try:
                 self._rb_pts.setIcon(QgsRubberBand.ICON_CIRCLE)
-            except Exception:
-                pass
+            except Exception as _exc:
+                logging.getLogger(__name__).debug("%s", _exc)
             try:
                 self._rb_pts.setIconSize(11)
-            except Exception:
-                pass
+            except Exception as _exc:
+                logging.getLogger(__name__).debug("%s", _exc)
         return self._rb_pts
 
     def _refresh(self, *_):
@@ -1082,8 +1083,8 @@ class DigitizeDialog(SurveyDialog):
             if self._method() == "type":
                 try:
                     pts.append(self._xf_pt().transform(QgsPointXY(self.sp_x.value(), self.sp_y.value())))
-                except Exception:
-                    pass
+                except Exception as _exc:
+                    logging.getLogger(__name__).debug("%s", _exc)
             if pts:
                 rb.setToGeometry(QgsGeometry.fromMultiPointXY([QgsPointXY(p) for p in pts]), None)
             self.lbl_info.setText("%d point(s) ready." % len(self.plist) if self.plist else
@@ -1099,8 +1100,8 @@ class DigitizeDialog(SurveyDialog):
             try:
                 p = xform(self.canvas.mapSettings().destinationCrs(), self._frame_crs).transform(self.base_b)
                 self.lbl_base.setText("Base A–B: <b>%s</b>" % fmt_len(math.hypot(p.x(), p.y())))
-            except Exception:
-                pass
+            except Exception as _exc:
+                logging.getLogger(__name__).debug("%s", _exc)
         if t == "triangle" and self._method() == "base" and self.tri_stage:
             self._refresh_tri_stage()
             return
@@ -1244,30 +1245,30 @@ class DigitizeDialog(SurveyDialog):
     def cleanup(self):
         try:
             self.iface.currentLayerChanged.disconnect(self._on_active_layer_changed)
-        except Exception:
-            pass
+        except Exception as _exc:
+            logging.getLogger(__name__).debug("%s", _exc)
         try:
             self._mv_timer.stop()
-        except Exception:
-            pass
+        except Exception as _exc:
+            logging.getLogger(__name__).debug("%s", _exc)
         self.guide, self.tri_stage, self.box_mode = None, None, None
         try:
             self.box.stop()
-        except Exception:
-            pass
+        except Exception as _exc:
+            logging.getLogger(__name__).debug("%s", _exc)
         for b in (self.btn_origin,):
             b.blockSignals(True)
             b.setChecked(False)
             b.blockSignals(False)
         try:
             self._base2.cleanup()
-        except Exception:
-            pass
+        except Exception as _exc:
+            logging.getLogger(__name__).debug("%s", _exc)
         if self._rb_pts is not None:
             try:
                 self._rb_pts.reset(GEOM_POINT)
                 self.canvas.scene().removeItem(self._rb_pts)
-            except Exception:
-                pass
+            except Exception as _exc:
+                logging.getLogger(__name__).debug("%s", _exc)
             self._rb_pts = None
         super().cleanup()

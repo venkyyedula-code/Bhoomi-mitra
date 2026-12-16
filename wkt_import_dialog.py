@@ -5,6 +5,7 @@
 coordinates are in.   3. Read & check - every row gets a tick / warning / cross.   4. Create the layer.
 All other columns become attributes of the polygons.
 """
+import logging
 import os
 import traceback
 from urllib.parse import quote
@@ -370,8 +371,8 @@ class WktImportDialog(QDialog):
             xf = QgsCoordinateTransform(crs, self.canvas.mapSettings().destinationCrs(), QgsProject.instance())
             self.canvas.setExtent(xf.transformBoundingBox(lyr.extent()).scaled(1.1))
             self.canvas.refresh()
-        except Exception:
-            pass
+        except Exception as _exc:
+            logging.getLogger(__name__).debug("%s", _exc)
         skipped = len(self.results) - len(use)
         self.btn_save.setEnabled(True)
         msg = ("Created “%s” with %d polygon(s)%s. It is a temporary layer – press "

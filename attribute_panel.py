@@ -2,6 +2,7 @@
 """Attribute input panel: a dock that stays open until it is closed and always shows the attributes of the polygon
 that is selected in the active layer. Select the next polygon - the panel switches to it at once (the polygon you
 just left is saved first). Type, press Enter, go on. No dialog to open again for every polygon."""
+import logging
 import re
 import traceback
 
@@ -54,15 +55,15 @@ def _to_text(v):
     try:
         if v is None or v == NULL:
             return ""
-    except Exception:
-        pass
+    except Exception as _exc:
+        logging.getLogger(__name__).debug("%s", _exc)
     try:
         if isinstance(v, QDateTime):
             return v.toString(Qt.DateFormat.ISODate)
         if isinstance(v, QDate):
             return v.toString("yyyy-MM-dd")
-    except Exception:
-        pass
+    except Exception as _exc:
+        logging.getLogger(__name__).debug("%s", _exc)
     if isinstance(v, float) and v.is_integer() and abs(v) < 1e15:
         return str(int(v))                       # 12.0 is shown as 12
     return str(v)
@@ -100,15 +101,15 @@ def _read_only(layer, idx, name, kind):
     try:
         if layer.editFormConfig().readOnly(idx):
             return True
-    except Exception:
-        pass
+    except Exception as _exc:
+        logging.getLogger(__name__).debug("%s", _exc)
     try:
         origin = layer.fields().fieldOrigin(idx)
         for nm in ("OriginJoin", "OriginExpression"):
             if origin == getattr(QgsFields, nm, None):
                 return True
-    except Exception:
-        pass
+    except Exception as _exc:
+        logging.getLogger(__name__).debug("%s", _exc)
     return name.lower() in ("fid", "ogc_fid") and kind == "int"
 
 
@@ -298,22 +299,22 @@ class AttributeInputDock(QDockWidget):
         try:
             sig.connect(slot)
             self._conns.append((sig, slot))
-        except Exception:
-            pass
+        except Exception as _exc:
+            logging.getLogger(__name__).debug("%s", _exc)
 
     def _connect_layer(self, sig, slot):
         try:
             sig.connect(slot)
             self._lconns.append((sig, slot))
-        except Exception:
-            pass
+        except Exception as _exc:
+            logging.getLogger(__name__).debug("%s", _exc)
 
     def _disconnect_layer(self):
         for sig, slot in self._lconns:
             try:
                 sig.disconnect(slot)
-            except Exception:
-                pass
+            except Exception as _exc:
+                logging.getLogger(__name__).debug("%s", _exc)
         self._lconns = []
 
     # ------------------------------------------------------------ layer
@@ -694,8 +695,8 @@ class AttributeInputDock(QDockWidget):
         req = QgsFeatureRequest().setSubsetOfAttributes([kidx])
         try:
             req.setFlags(QgsFeatureRequest.NoGeometry)
-        except Exception:
-            pass
+        except Exception as _exc:
+            logging.getLogger(__name__).debug("%s", _exc)
         empty = []
         for f in lyr.getFeatures(req):
             v = f.attribute(kidx)
@@ -726,8 +727,8 @@ class AttributeInputDock(QDockWidget):
                 self.canvas.setExtent(bb)
                 self.canvas.refresh()
             self.canvas.flashFeatureIds(lyr, [fid])
-        except Exception:
-            pass
+        except Exception as _exc:
+            logging.getLogger(__name__).debug("%s", _exc)
 
     # ---------------------------------------------------------- pick tool
     def activate_pick(self):
@@ -739,8 +740,8 @@ class AttributeInputDock(QDockWidget):
         else:
             try:
                 self.canvas.unsetMapTool(self._pick)
-            except Exception:
-                pass
+            except Exception as _exc:
+                logging.getLogger(__name__).debug("%s", _exc)
 
     # ------------------------------------------------------------ closing
     def _finish_edit_session(self):
@@ -755,8 +756,8 @@ class AttributeInputDock(QDockWidget):
                 self.iface.messageBar().pushMessage(
                     "Bhoomi Mitra", "'%s' still has unsaved attribute edits \u2013 use Save Layer Edits." % lyr.name(),
                     level=WARNING, duration=8)
-        except Exception:
-            pass
+        except Exception as _exc:
+            logging.getLogger(__name__).debug("%s", _exc)
         self._we_started = False
 
     def shutdown(self):
@@ -766,14 +767,14 @@ class AttributeInputDock(QDockWidget):
             self._finish_edit_session()
             try:
                 self.canvas.unsetMapTool(self._pick)
-            except Exception:
-                pass
+            except Exception as _exc:
+                logging.getLogger(__name__).debug("%s", _exc)
             self._disconnect_layer()
             for sig, slot in self._conns:
                 try:
                     sig.disconnect(slot)
-                except Exception:
-                    pass
+                except Exception as _exc:
+                    logging.getLogger(__name__).debug("%s", _exc)
             self._conns = []
         except Exception:
             QgsMessageLog.logMessage("attribute panel shutdown: %s" % traceback.format_exc(), "Bhoomi Mitra")

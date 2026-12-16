@@ -9,6 +9,7 @@ QGIS' own snapping settings (those are only used when this snap is switched off)
     pt = snapper.point(event, ref=last)   # QgsPointXY - snapped when possible, marker + tip shown
     snapper.hide()                        # in deactivate()
 """
+import logging
 from qgis.PyQt.QtCore import QEvent, QObject, QSettings, Qt, pyqtSignal
 from qgis.PyQt.QtGui import QColor, QCursor
 from qgis.PyQt.QtWidgets import QToolTip
@@ -51,8 +52,8 @@ class _Settings(QObject):
             s = QSettings()
             s.setValue(_KEY % "enabled", self._enabled)
             s.setValue(_KEY % "modes", ",".join(sorted(self._modes)))
-        except Exception:
-            pass
+        except Exception as _exc:
+            logging.getLogger(__name__).debug("%s", _exc)
 
     @property
     def enabled(self):
@@ -95,8 +96,8 @@ def _parts(g):
     """[(kind, [[(x, y), ...] rings/lines])] of a geometry already in map CRS."""
     try:
         g.convertToStraightSegment()
-    except Exception:
-        pass
+    except Exception as _exc:
+        logging.getLogger(__name__).debug("%s", _exc)
     t = QgsWkbTypes.geometryType(g.wkbType())
     out = []
     try:
@@ -110,8 +111,8 @@ def _parts(g):
         elif t == GEOM_POINT:
             pts = g.asMultiPoint() if g.isMultipart() else [g.asPoint()]
             out.append(("point", [[(p.x(), p.y())] for p in pts]))
-    except Exception:
-        pass
+    except Exception as _exc:
+        logging.getLogger(__name__).debug("%s", _exc)
     return out
 
 
@@ -139,14 +140,14 @@ def _watch(lyr):
             if sig is not None:
                 try:
                     sig.connect(_bump)
-                except Exception:
-                    pass
+                except Exception as _exc:
+                    logging.getLogger(__name__).debug("%s", _exc)
         try:
             lyr.destroyed.connect(lambda *_a, i=lid: _watched.discard(i))
-        except Exception:
-            pass
-    except Exception:
-        pass
+        except Exception as _exc:
+            logging.getLogger(__name__).debug("%s", _exc)
+    except Exception as _exc:
+        logging.getLogger(__name__).debug("%s", _exc)
 
 
 _no_end = set()
@@ -188,7 +189,8 @@ def _gather_raw(canvas, map_pt, reach, want_centres):
                     if not c.isNull():
                         p = c.asPoint()
                         cents.append((p.x(), p.y()))
-        except Exception:
+        except Exception as _exc:
+            logging.getLogger(__name__).debug("%s", _exc)
             continue
     return segs, cents
 
@@ -206,7 +208,7 @@ def gather(canvas, map_pt, tol_map, want_centres=True):
     import time
     try:
         key = (round(canvas.mapUnitsPerPixel(), 9), canvas.mapSettings().destinationCrs().authid(),
-               tuple(l.id() for l in canvas.layers()), _version[0], bool(want_centres))
+               tuple(lyr.id() for lyr in canvas.layers()), _version[0], bool(want_centres))
     except Exception:
         key = None
     c = _cache
@@ -280,8 +282,8 @@ class OSnapper:
         is_move = False
         try:
             is_move = e.type() == QEvent.Type.MouseMove
-        except Exception:
-            pass
+        except Exception as _exc:
+            logging.getLogger(__name__).debug("%s", _exc)
         key = None
         if is_move:
             try:
@@ -333,8 +335,8 @@ class OSnapper:
         if kind != self.last_kind or not QToolTip.isVisible():       # the tip only when the snap kind changes
             try:
                 QToolTip.showText(QCursor.pos(), oc.LABEL[kind], self.canvas)
-            except Exception:
-                pass
+            except Exception as _exc:
+                logging.getLogger(__name__).debug("%s", _exc)
         self.last_kind = kind
         return p
 
@@ -346,5 +348,5 @@ class OSnapper:
         if had_tip:
             try:
                 QToolTip.hideText()
-            except Exception:
-                pass
+            except Exception as _exc:
+                logging.getLogger(__name__).debug("%s", _exc)

@@ -6,6 +6,7 @@ make_sheet()       designs the page with print_spec (pure python)
 build_layout()     turns the design into a real QGIS print layout (editable in the layout designer)
 export_pdf()       writes the layout to a PDF file
 """
+import logging
 import datetime
 import hashlib
 import os
@@ -235,7 +236,7 @@ def write_qr_svg(text):
         os.makedirs(base, exist_ok=True)
     except OSError:
         base = tempfile.gettempdir()
-    path = os.path.join(base, "qr_%s.svg" % hashlib.md5(text.encode("utf-8")).hexdigest()[:12])
+    path = os.path.join(base, "qr_%s.svg" % hashlib.sha256(text.encode("utf-8")).hexdigest()[:12])
     with open(path, "w", encoding="utf-8") as fh:
         fh.write(svg)
     return path
@@ -290,8 +291,8 @@ def _make_label(layout, prim, base="Arial"):
     lab.setVAlign(va[prim["valign"]])
     try:
         lab.setMargin(0)
-    except Exception:
-        pass
+    except Exception as _exc:
+        logging.getLogger(__name__).debug("%s", _exc)
     return lab
 
 

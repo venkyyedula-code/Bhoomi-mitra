@@ -7,6 +7,7 @@ Every tool activates directly on the map canvas with `OnScreenBox` next to the c
   * Features are written straight into the active layer (line -> line, polygon -> polygon, point -> point),
     falling back to a temporary layer only when no matching layer is active.
 """
+import logging
 import math
 import traceback
 
@@ -85,8 +86,8 @@ class OnScreenDigitizer(QObject):
             self.canvas.mapToolSet.connect(self._on_map_tool_set)
             unit_pref.bus.changed.connect(self._on_env_changed)
             self.iface.currentLayerChanged.connect(self._on_env_changed)
-        except Exception:
-            pass
+        except Exception as _exc:
+            logging.getLogger(__name__).debug("%s", _exc)
         self.canvas.setMapTool(self.tool)
         self._prompt_start()
 
@@ -97,39 +98,39 @@ class OnScreenDigitizer(QObject):
                         (self.iface.currentLayerChanged, self._on_env_changed)):
             try:
                 sig.disconnect(fn)
-            except Exception:
-                pass
+            except Exception as _exc:
+                logging.getLogger(__name__).debug("%s", _exc)
         if self._hud is not None:
             try:
                 self._hud.hide()
                 self._hud.deleteLater()
-            except Exception:
-                pass
+            except Exception as _exc:
+                logging.getLogger(__name__).debug("%s", _exc)
             self._hud = None
         if self.box is not None:
             try:
                 self.box.stop()
                 self.box.deleteLater()
-            except Exception:
-                pass
+            except Exception as _exc:
+                logging.getLogger(__name__).debug("%s", _exc)
             self.box = None
         if self.tool is not None:
             t, self.tool = self.tool, None
             try:
                 if self.canvas.mapTool() is t:
                     self.canvas.unsetMapTool(t)
-            except Exception:
-                pass
+            except Exception as _exc:
+                logging.getLogger(__name__).debug("%s", _exc)
             try:
                 t.deleteLater()
-            except Exception:
-                pass
+            except Exception as _exc:
+                logging.getLogger(__name__).debug("%s", _exc)
         self._reset_state()
         for b in self._bands.values():
             try:
                 self.canvas.scene().removeItem(b)
-            except Exception:
-                pass
+            except Exception as _exc:
+                logging.getLogger(__name__).debug("%s", _exc)
         self._bands = {}
 
     def _on_env_changed(self, *_):
@@ -211,8 +212,8 @@ class OnScreenDigitizer(QObject):
     def _msg(self, text, level=INFO, dur=6):
         try:
             self.iface.messageBar().pushMessage(TITLE, text, level=level, duration=dur)
-        except Exception:
-            pass
+        except Exception as _exc:
+            logging.getLogger(__name__).debug("%s", _exc)
 
     # ------------------------------------------------------------------ coordinate frame & preview
     def _ensure_frame(self, pt):
@@ -245,8 +246,8 @@ class OnScreenDigitizer(QObject):
             b.setFillColor(c)
         try:
             b.setLineStyle(Qt.PenStyle.DashLine if dash else Qt.PenStyle.SolidLine)
-        except Exception:
-            pass
+        except Exception as _exc:
+            logging.getLogger(__name__).debug("%s", _exc)
         b.show()
         return b
 
@@ -306,14 +307,14 @@ class OnScreenDigitizer(QObject):
         for m in self._markers:
             try:
                 self.canvas.scene().removeItem(m)
-            except Exception:
-                pass
+            except Exception as _exc:
+                logging.getLogger(__name__).debug("%s", _exc)
         self._markers = []
         for name, b in self._bands.items():
             try:
                 b.reset(GEOM_POLYGON if name.startswith("poly") else GEOM_LINE)
-            except Exception:
-                pass
+            except Exception as _exc:
+                logging.getLogger(__name__).debug("%s", _exc)
 
     def _update_own(self):
         if self.tool is None or self._frame_crs is None:

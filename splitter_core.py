@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 """Geometry engine for Bhoomi Mitra (no GUI code)."""
+import logging
 import math
 
 from qgis.core import (NULL, QgsDistanceArea, QgsFeatureRequest, QgsFields, QgsGeometry,
@@ -600,8 +601,8 @@ def _build_parts(work, p, k):
     if not p.straight:
         try:
             sweeps.append(_Chains(work, nu))
-        except Exception:
-            pass
+        except Exception as _exc:
+            logging.getLogger(__name__).debug("%s", _exc)
     sweeps.append(_Sweep(work, nu))
     err = None
     for sw in sweeps:
@@ -662,8 +663,8 @@ def _writable_field_indexes(layer):
     pk = set()
     try:
         pk.update(layer.dataProvider().pkAttributeIndexes())
-    except Exception:
-        pass
+    except Exception as _exc:
+        logging.getLogger(__name__).debug("%s", _exc)
     writable = []
     for i in range(fields.count()):
         fd = fields.at(i)
@@ -673,8 +674,8 @@ def _writable_field_indexes(layer):
             origin = fields.fieldOrigin(i)
             if origin in (QgsFields.OriginJoin, QgsFields.OriginExpression):
                 continue
-        except Exception:
-            pass
+        except Exception as _exc:
+            logging.getLogger(__name__).debug("%s", _exc)
         if fd.isReadOnly():
             continue
         writable.append(i)

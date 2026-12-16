@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 """Merge: the user chooses which polygon's attributes live on in the merged polygon."""
+import logging
 from qgis.PyQt.QtCore import Qt
 from qgis.PyQt.QtGui import QColor
 from qgis.PyQt.QtWidgets import (QAbstractItemView, QButtonGroup, QComboBox, QDialog, QGroupBox, QHBoxLayout,
@@ -183,8 +184,8 @@ class MergeDialog(QDialog):
             try:
                 self._rb.reset(GEOM_POLYGON)
                 self.canvas.scene().removeItem(self._rb)
-            except Exception:
-                pass
+            except Exception as _exc:
+                logging.getLogger(__name__).debug("%s", _exc)
             self._rb = None
 
     def done(self, r):

@@ -1,3 +1,4 @@
+import logging
 # -*- coding: utf-8 -*-
 import math
 import os
@@ -135,8 +136,8 @@ class PolygonSplitterPlugin:
         a_topo.setMenu(cmenu)
         try:
             self.toolbar.widgetForAction(a_topo).setPopupMode(QToolButton.ToolButtonPopupMode.MenuButtonPopup)
-        except Exception:
-            pass
+        except Exception as _exc:
+            logging.getLogger(__name__).debug("%s", _exc)
         self._add("Match extents", "icon_extent.svg", self.run_extent,
                   "Make the 3-decimal extents of all polygons add up exactly to the total extent.")
         self.toolbar.addSeparator()
@@ -169,8 +170,8 @@ class PolygonSplitterPlugin:
         self._attr_act.setCheckable(True)
         try:
             self.iface.registerMainWindowAction(self._attr_act, "Ctrl+Alt+A")
-        except Exception:
-            pass
+        except Exception as _exc:
+            logging.getLogger(__name__).debug("%s", _exc)
         a_lbl = self._add("Attribute labels", "icon_labels.svg", self.run_labels,
                           "Multi-line coloured labels from the attributes (NULLs skipped). Tick an attribute - "
                           "the label shows on the map at once. Keyboard: Ctrl+Alt+L")
@@ -180,8 +181,8 @@ class PolygonSplitterPlugin:
         for _a, _k in ((a_lbl, "Ctrl+Alt+L"), (a_srch, "Ctrl+Alt+F")):
             try:                                 # changeable in Settings > Keyboard Shortcuts
                 self.iface.registerMainWindowAction(_a, _k)
-            except Exception:
-                pass
+            except Exception as _exc:
+                logging.getLogger(__name__).debug("%s", _exc)
         self._add_unit_button()
         self._add_snap_button()
         self.toolbar.addSeparator()
@@ -204,14 +205,14 @@ class PolygonSplitterPlugin:
         self._menu_actions.append(clear_act)
         try:
             self.iface.mapCanvas().mapToolSet.connect(self._tool_set)
-        except Exception:
-            pass
+        except Exception as _exc:
+            logging.getLogger(__name__).debug("%s", _exc)
         try:                                     # tools follow the active layer: polygon tools for polygons, ...
             self.iface.currentLayerChanged.connect(self._update_actions)
             QgsProject.instance().layersAdded.connect(self._update_actions)
             QgsProject.instance().layersRemoved.connect(self._update_actions)
-        except Exception:
-            pass
+        except Exception as _exc:
+            logging.getLogger(__name__).debug("%s", _exc)
         self._update_actions()
 
     # ---- one length unit for the whole plugin ------------------------------------
@@ -239,13 +240,13 @@ class PolygonSplitterPlugin:
         self.toolbar.addAction(act)
         try:
             btn = self.toolbar.widgetForAction(act); btn.setPopupMode(QToolButton.ToolButtonPopupMode.MenuButtonPopup); btn.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
-        except Exception:
-            pass
+        except Exception as _exc:
+            logging.getLogger(__name__).debug("%s", _exc)
         self.iface.addPluginToMenu("&" + TITLE, act)
         try:                                     # appears in Settings > Keyboard Shortcuts, where it can be changed
             self.iface.registerMainWindowAction(act, unit_pref.SHORTCUT)
-        except Exception:
-            pass
+        except Exception as _exc:
+            logging.getLogger(__name__).debug("%s", _exc)
         self._unit_act = act
         unit_pref.bus.changed.connect(self._refresh_unit_button)
         self._refresh_unit_button()
@@ -265,8 +266,8 @@ class PolygonSplitterPlugin:
             act.setStatusTip("Length unit: %s" % unit_pref.describe(u))
             for k, a in self._unit_items.items():
                 a.setChecked(k == u)
-        except RuntimeError:
-            pass
+        except RuntimeError as _exc:
+            logging.getLogger(__name__).debug("%s", _exc)
 
     def _cycle_unit(self):
         from . import unit_pref
@@ -312,13 +313,13 @@ class PolygonSplitterPlugin:
         self.toolbar.addAction(act)
         try:
             btn = self.toolbar.widgetForAction(act); btn.setPopupMode(QToolButton.ToolButtonPopupMode.MenuButtonPopup); btn.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
-        except Exception:
-            pass
+        except Exception as _exc:
+            logging.getLogger(__name__).debug("%s", _exc)
         self.iface.addPluginToMenu("&" + TITLE, act)
         try:
             self.iface.registerMainWindowAction(act, "F3")
-        except Exception:
-            pass
+        except Exception as _exc:
+            logging.getLogger(__name__).debug("%s", _exc)
         self._snap_act = act
         osnap.settings.changed.connect(self._refresh_snap_button)
         self._refresh_snap_button()
@@ -344,8 +345,8 @@ class PolygonSplitterPlugin:
             act.setToolTip("<b>Snapping %s</b><br>Click = switch on / off. Arrow = choose what to snap to "
                            "(end, middle, crossing, nearest, perpendicular, centre) and Ortho.<br>"
                            "Used by every drawing and picking tool. Keyboard: F3" % ("ON" if s.enabled else "OFF"))
-        except RuntimeError:
-            pass
+        except RuntimeError as _exc:
+            logging.getLogger(__name__).debug("%s", _exc)
 
     # ---- tools that need a selection start by letting the user select on the map ----------
     def _wait_selection(self, layer, retry, text, exactly_one=False, minimum=1):
@@ -353,13 +354,13 @@ class PolygonSplitterPlugin:
         if self._onscreen_dig is not None:
             try:
                 self._onscreen_dig.stop()
-            except Exception:
-                pass
+            except Exception as _exc:
+                logging.getLogger(__name__).debug("%s", _exc)
             self._onscreen_dig = None
         try:
             self.iface.actionSelectRectangle().trigger()
-        except Exception:
-            pass
+        except Exception as _exc:
+            logging.getLogger(__name__).debug("%s", _exc)
         self._msg(text, INFO, 12)
         if retry is None:
             return
@@ -389,16 +390,16 @@ class PolygonSplitterPlugin:
         if w:
             try:
                 w[0].selectionChanged.disconnect(w[1])
-            except Exception:
-                pass
+            except Exception as _exc:
+                logging.getLogger(__name__).debug("%s", _exc)
             try:
                 self.canvas.mapToolSet.disconnect(w[2])
-            except Exception:
-                pass
+            except Exception as _exc:
+                logging.getLogger(__name__).debug("%s", _exc)
 
     def _single_polygon_layer(self):
-        polys = [l for l in QgsProject.instance().mapLayers().values()
-                 if isinstance(l, QgsVectorLayer) and QgsWkbTypes.geometryType(l.wkbType()) == GEOM_POLYGON]
+        polys = [lyr for lyr in QgsProject.instance().mapLayers().values()
+                 if isinstance(lyr, QgsVectorLayer) and QgsWkbTypes.geometryType(lyr.wkbType()) == GEOM_POLYGON]
         return polys[0] if len(polys) == 1 else None
 
     def _layer_kind(self):
@@ -426,8 +427,8 @@ class PolygonSplitterPlugin:
                 act.setToolTip("<b>%s</b><br>%s" % (text, tip) if ok else
                                "<b>%s</b><br>%s<br><i>Select %s in the Layers panel to use this tool.</i>"
                                % (text, tip, rule[1]))
-            except Exception:
-                pass
+            except Exception as _exc:
+                logging.getLogger(__name__).debug("%s", _exc)
 
     def unload(self):
         remove_theme(getattr(self, "_theme_filter", None))
@@ -435,50 +436,50 @@ class PolygonSplitterPlugin:
                     QgsProject.instance().layersRemoved):
             try:
                 sig.disconnect(self._update_actions)
-            except Exception:
-                pass
+            except Exception as _exc:
+                logging.getLogger(__name__).debug("%s", _exc)
         try:
             from . import unit_pref
             unit_pref.bus.changed.disconnect(self._refresh_unit_button)
-        except Exception:
-            pass
+        except Exception as _exc:
+            logging.getLogger(__name__).debug("%s", _exc)
         self._stop_wait()
         self._drop_attr_dock()
         try:
             self.iface.mapCanvas().mapToolSet.disconnect(self._tool_set)
-        except Exception:
-            pass
+        except Exception as _exc:
+            logging.getLogger(__name__).debug("%s", _exc)
         if self._snap_act is not None:
             try:
                 from . import osnap
                 osnap.settings.changed.disconnect(self._refresh_snap_button)
-            except Exception:
-                pass
+            except Exception as _exc:
+                logging.getLogger(__name__).debug("%s", _exc)
             try:
                 self.iface.unregisterMainWindowAction(self._snap_act)
                 self.iface.removePluginMenu("&" + TITLE, self._snap_act)
                 if self.toolbar:
                     self.toolbar.removeAction(self._snap_act)
-            except Exception:
-                pass
+            except Exception as _exc:
+                logging.getLogger(__name__).debug("%s", _exc)
             self._snap_act = None
         if self._unit_act is not None:
             try:
                 self.iface.unregisterMainWindowAction(self._unit_act)
-            except Exception:
-                pass
+            except Exception as _exc:
+                logging.getLogger(__name__).debug("%s", _exc)
             try:
                 self.iface.removePluginMenu("&" + TITLE, self._unit_act)
                 if self.toolbar:
                     self.toolbar.removeAction(self._unit_act)
-            except Exception:
-                pass
+            except Exception as _exc:
+                logging.getLogger(__name__).debug("%s", _exc)
             self._unit_act = None
         for d in list(self._tool_dialogs) + ([self.dialog] if self.dialog else []):
             try:
                 d.close()
-            except Exception:
-                pass
+            except Exception as _exc:
+                logging.getLogger(__name__).debug("%s", _exc)
         for act in self.actions:
             self.iface.removePluginMenu("&" + TITLE, act)
             if self.toolbar:
@@ -489,8 +490,8 @@ class PolygonSplitterPlugin:
         self._menu_actions = []
         try:
             canvas_items.purge(self.iface.mapCanvas())           # nothing stays on the map after unloading
-        except Exception:
-            pass
+        except Exception as _exc:
+            logging.getLogger(__name__).debug("%s", _exc)
         self._unique_dialogs.clear()
         for tb in (self.toolbar, self.dig_toolbar):
             if tb:
@@ -511,8 +512,8 @@ class PolygonSplitterPlugin:
                 return None
             try:
                 self.iface.setActiveLayer(layer)
-            except Exception:
-                pass
+            except Exception as _exc:
+                logging.getLogger(__name__).debug("%s", _exc)
         n = layer.selectedFeatureCount()
         if (need_selection or exactly_one) and n == 0 and layer.featureCount() == 1:
             only = next(layer.getFeatures(), None)
@@ -565,8 +566,8 @@ class PolygonSplitterPlugin:
                     old_dlg.activateWindow()
                     return old_dlg
                 old_dlg.close()
-            except Exception:
-                pass
+            except Exception as _exc:
+                logging.getLogger(__name__).debug("%s", _exc)
             self._unique_dialogs.pop(key, None)
         dlg = factory()
         self._unique_dialogs[key] = (dlg, lid)
@@ -587,8 +588,8 @@ class PolygonSplitterPlugin:
             try:
                 if d.isVisible():
                     return True
-            except Exception:
-                pass
+            except Exception as _exc:
+                logging.getLogger(__name__).debug("%s", _exc)
         return False
 
     def _purge_if_idle(self, *_):
@@ -596,8 +597,8 @@ class PolygonSplitterPlugin:
         try:
             if not self._any_dialog_open() and not self._our_tool(self.iface.mapCanvas().mapTool()):
                 canvas_items.purge(self.iface.mapCanvas())
-        except Exception:
-            pass
+        except Exception as _exc:
+            logging.getLogger(__name__).debug("%s", _exc)
 
     def _tool_set(self, new, _old=None):
         if not self._our_tool(new):
@@ -626,8 +627,8 @@ class PolygonSplitterPlugin:
         dlg = self._open_unique("split", make, layer=layer)
         try:
             dlg.refresh_selection()
-        except Exception:
-            pass
+        except Exception as _exc:
+            logging.getLogger(__name__).debug("%s", _exc)
 
     def run_ridge(self):
         layer = self._polygon_layer()                  # no selection needed: the polygon is whatever the line crosses
@@ -713,8 +714,8 @@ class PolygonSplitterPlugin:
     def _attr_visibility(self, visible):
         try:
             self._attr_act.setChecked(bool(visible))
-        except Exception:
-            pass
+        except Exception as _exc:
+            logging.getLogger(__name__).debug("%s", _exc)
         # NB: nothing is deleted here. Dragging / floating / re-docking the panel makes it hide and show again
         # for a moment; tearing it down at that point crashed QGIS. Only a real close (closed signal) removes it.
 
@@ -728,18 +729,18 @@ class PolygonSplitterPlugin:
         for sig, slot in ((dock.visibilityChanged, self._attr_visibility), (dock.closed, self._attr_closed)):
             try:
                 sig.disconnect(slot)
-            except Exception:
-                pass
+            except Exception as _exc:
+                logging.getLogger(__name__).debug("%s", _exc)
         try:
             self._attr_act.setChecked(False)
-        except Exception:
-            pass
+        except Exception as _exc:
+            logging.getLogger(__name__).debug("%s", _exc)
         try:
             dock.shutdown()
             self.iface.removeDockWidget(dock)
             dock.deleteLater()
-        except Exception:
-            pass
+        except Exception as _exc:
+            logging.getLogger(__name__).debug("%s", _exc)
 
     def run_labels(self):
         from .labels_search_dialog import LabelsSearchDialog
@@ -754,8 +755,8 @@ class PolygonSplitterPlugin:
                                                            self.iface.mainWindow(), mode="search"))
         try:
             dlg.focus_search()                   # already open: jump straight back into the search box
-        except Exception:
-            pass
+        except Exception as _exc:
+            logging.getLogger(__name__).debug("%s", _exc)
 
     run_labels_search = run_labels               # old name kept for compatibility
 

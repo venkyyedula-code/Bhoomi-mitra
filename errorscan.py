@@ -8,6 +8,7 @@ This is exactly what ``node_cleaner.polygons_xy`` returns.
 
 All distances are in layer units.
 """
+import logging
 import math
 
 from .ringmath import (cluster_points, dedupe_ring, dist, nearest_on_ring, point_segment_distance,
@@ -379,8 +380,8 @@ def delete_vertex(polys, pt, hint=None):
             if new[pi][ri][vi] == pt:
                 del new[pi][ri][vi]
                 done = True
-        except (IndexError, TypeError):
-            pass
+        except (IndexError, TypeError) as _exc:
+            logging.getLogger(__name__).debug("%s", _exc)
     if not done:
         for rings in new:
             for r in rings:

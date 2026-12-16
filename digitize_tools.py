@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 """Map tools used by the survey dialogs: pick a point, pick an existing line, click two points."""
+import logging
 from qgis.PyQt.QtCore import Qt, pyqtSignal
 from qgis.PyQt.QtGui import QColor
 from qgis.core import (QgsCoordinateTransform, QgsFeatureRequest, QgsGeometry, QgsPointXY, QgsProject,
@@ -23,8 +24,8 @@ def _show_match(indicator, e):
     if indicator is not None:
         try:
             indicator.setMatch(e.mapPointMatch())
-        except Exception:
-            pass
+        except Exception as _exc:
+            logging.getLogger(__name__).debug("%s", _exc)
 
 
 def _clear_match(indicator):
@@ -32,8 +33,8 @@ def _clear_match(indicator):
         try:
             from qgis.core import QgsPointLocator
             indicator.setMatch(QgsPointLocator.Match())
-        except Exception:
-            pass
+        except Exception as _exc:
+            logging.getLogger(__name__).debug("%s", _exc)
 
 
 def _snapped_line(e, canvas):
@@ -141,7 +142,8 @@ class PickLineTool(QgsMapTool):
                     d = f.geometry().distance(pg)
                     if d <= r and (best is None or d < best[0]):
                         best = (d, lyr, f.id(), p)
-            except Exception:
+            except Exception as _exc:
+                logging.getLogger(__name__).debug("%s", _exc)
                 continue
         if best is None:
             self.nothing.emit()
@@ -221,8 +223,8 @@ class TwoPointTool(QgsMapTool):
         self._reset()
         try:
             self.canvas_.scene().removeItem(self._rb)
-        except Exception:
-            pass
+        except Exception as _exc:
+            logging.getLogger(__name__).debug("%s", _exc)
 
 
 class FeaturePickTool(QgsMapTool):
@@ -255,8 +257,8 @@ class FeaturePickTool(QgsMapTool):
                 ctrl = bool(e.modifiers() & Qt.KeyboardModifier.ControlModifier)
                 self.picked.emit(int(m.featureId()), ctrl)
                 return
-        except Exception:
-            pass
+        except Exception as _exc:
+            logging.getLogger(__name__).debug("%s", _exc)
         step = self.canvas_.mapUnitsPerPixel() * PICK_PX
         try:
             xf = QgsCoordinateTransform(self.canvas_.mapSettings().destinationCrs(), self.layer.crs(),

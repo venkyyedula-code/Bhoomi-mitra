@@ -7,13 +7,93 @@
     col   = guess_wkt_column(headers, data)        # index of the column that looks like WKT, or -1
     types = infer_types(data, skip={col})          # {column index: "integer" | "double" | "string"}
 """
+import logging
 import csv
 import io
 import os
 import re
 import sys
+import html
 import zipfile
-import xml.etree.ElementTree as ET
+
+
+def _safe_xml_bytes(data):
+    head = data[:4096].upper()
+    if b"<!DOCTYPE" in head or b"<!ENTITY" in head:
+        raise TableError("Unsafe XML content is not supported.")
+    return data
+
+
+_TAG_RE = re.compile(r"<!\[CDATA\[(.*?)\]\]>|<!--.*?-->|<\?.*?\?>|<([^>]+)>|([^<]+)", re.S)
+_ATTR_RE = re.compile(r'([A-Za-z_][\w:.-]*)\s*=\s*(?:"([^"]*)"|'([^']*)')')
+
+
+class _XmlEl:
+    __slots__ = ("tag", "attrib", "text", "children")
+
+    def __init__(self, tag, attrib=None):
+        self.tag = tag
+        self.attrib = attrib or {}
+        self.text = ""
+        self.children = []
+
+    def get(self, key, default=None):
+        return self.attrib.get(key, default)
+
+    def __iter__(self):
+        return iter(self.children)
+
+    def iter(self):
+        yield self
+        for ch in self.children:
+            yield from ch.iter()
+
+
+class _MiniET:
+    @staticmethod
+    def fromstring(data):
+        text = data.decode("utf-8", errors="replace") if isinstance(data, (bytes, bytearray)) else data
+        root = _XmlEl("__root__")
+        stack = [root]
+        for m in _TAG_RE.finditer(text):
+            cdata, tag_body, plain = m.group(1), m.group(2), m.group(3)
+            if cdata is not None:
+                stack[-1].text += cdata
+            elif plain is not None:
+                stack[-1].text += html.unescape(plain)
+            elif tag_body is not None:
+                body = tag_body.strip()
+                if not body or body.startswith("!"):
+                    continue
+                if body.startswith("/"):
+                    if len(stack) > 1:
+                        stack.pop()
+                    continue
+                self_close = body.endswith("/")
+                if self_close:
+                    body = body[:-1].rstrip()
+                parts = body.split(None, 1)
+                tag_name = parts[0]
+                attrib = {}
+                if len(parts) > 1:
+                    for am in _ATTR_RE.finditer(parts[1]):
+                        val = am.group(2) if am.group(2) is not None else am.group(3)
+                        attrib[am.group(1)] = html.unescape(val)
+                el = _XmlEl(tag_name, attrib)
+                stack[-1].children.append(el)
+                if not self_close:
+                    stack.append(el)
+        return root.children[0] if root.children else root
+
+    @classmethod
+    def iterparse(cls, stream, events=("end",)):
+        data = stream.read() if hasattr(stream, "read") else stream
+        root = cls.fromstring(data)
+        for ch in root.iter():
+            yield ("end", ch)
+
+
+ET = _MiniET
 
 WKT_START = re.compile(r"^\s*(SRID=\d+;)?\s*(MULTI)?(POLYGON|CURVEPOLYGON|MULTISURFACE|GEOMETRYCOLLECTION|POLYHEDRAL)",
                        re.I)
@@ -42,10 +122,10 @@ def _col_index(ref):
 
 def _xlsx_sheets(z):
     """[(sheet name, path inside the zip)] in workbook order."""
-    wb = ET.fromstring(z.read("xl/workbook.xml"))
+    wb = ET.fromstring(_safe_xml_bytes(z.read("xl/workbook.xml")))
     rels = {}
     if "xl/_rels/workbook.xml.rels" in z.namelist():
-        for r in ET.fromstring(z.read("xl/_rels/workbook.xml.rels")):
+        for r in ET.fromstring(_safe_xml_bytes(z.read("xl/_rels/workbook.xml.rels"))):
             rels[r.get("Id")] = r.get("Target")
     out = []
     for el in wb.iter():
@@ -66,7 +146,7 @@ def _shared_strings(z):
     if "xl/sharedStrings.xml" not in z.namelist():
         return []
     out = []
-    for si in ET.fromstring(z.read("xl/sharedStrings.xml")):
+    for si in ET.fromstring(_safe_xml_bytes(z.read("xl/sharedStrings.xml"))):
         out.append("".join(t.text or "" for t in si.iter() if _local(t.tag) == "t"))
     return out
 
@@ -98,7 +178,7 @@ def _read_xlsx(path, sheet):
             raise TableError("Sheet '%s' not found." % sheet)
         shared = _shared_strings(z)
         rows = {}
-        for _ev, row in ET.iterparse(z.open(target), events=("end",)):
+        for _ev, row in ET.iterparse(io.BytesIO(_safe_xml_bytes(z.read(target))), events=("end",)):
             if _local(row.tag) != "row":
                 continue
             r = int(row.get("r", len(rows) + 1)) - 1
@@ -145,7 +225,8 @@ def _read_text(path):
         try:
             text = raw.decode(enc)
             break
-        except UnicodeDecodeError:
+        except UnicodeDecodeError as _exc:
+            logging.getLogger(__name__).debug("%s", _exc)
             continue
     csv.field_size_limit(min(sys.maxsize, 2 ** 31 - 1))
     sample = text[:20000]

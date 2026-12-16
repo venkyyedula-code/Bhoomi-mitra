@@ -6,6 +6,7 @@ kept for auditing) AND - unless switched off - the polygons themselves are adjus
 sliver through the boundary they share, so the real area of every polygon equals its adjusted extent while the
 dissolved area, and the shared boundaries (no gap, no overlap), stay intact.
 """
+import logging
 import csv
 import math
 import os
@@ -70,8 +71,8 @@ class ExtentAdjustDialog(QDialog):
         self._build_ui()
         try:
             self.layer.geometryChanged.connect(self._geometry_changed)
-        except Exception:
-            pass
+        except Exception as _exc:
+            logging.getLogger(__name__).debug("%s", _exc)
         if self.layer.selectedFeatureCount() or self.layer.featureCount() <= 3000:
             QTimer.singleShot(0, self.analyse)
 
@@ -839,6 +840,6 @@ class ExtentAdjustDialog(QDialog):
     def closeEvent(self, ev):
         try:
             self.layer.geometryChanged.disconnect(self._geometry_changed)
-        except Exception:
-            pass
+        except Exception as _exc:
+            logging.getLogger(__name__).debug("%s", _exc)
         super().closeEvent(ev)

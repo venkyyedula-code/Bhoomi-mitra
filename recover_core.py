@@ -5,6 +5,7 @@ Nothing here writes to a layer.  The dialog restores a geometry onto the EXISTIN
 changeGeometry(), so the attribute record (LPM / Survey / Khata number, extent ...) is never touched
 and no feature is ever added.
 """
+import logging
 from qgis.core import (NULL, QgsCoordinateTransform, QgsGeometry, QgsProject, QgsSpatialIndex, QgsWkbTypes)
 
 from .splitter_core import GEOM_POLYGON, _polygons_only, ground_area
@@ -55,8 +56,8 @@ def parse_wkt(text, src_crs, dst_crs, keep_z=False):
         try:
             g.get().dropZValue()
             g.get().dropMValue()
-        except Exception:
-            pass
+        except Exception as _exc:
+            logging.getLogger(__name__).debug("%s", _exc)
     if src_crs is not None and dst_crs is not None and src_crs != dst_crs:
         try:
             g.transform(QgsCoordinateTransform(src_crs, dst_crs, QgsProject.instance()))
@@ -82,8 +83,8 @@ def why_invalid(geom):
         errs = geom.validateGeometry()
         if errs:
             return "; ".join(sorted({e.what() for e in errs}))[:160]
-    except Exception:
-        pass
+    except Exception as _exc:
+        logging.getLogger(__name__).debug("%s", _exc)
     return "invalid geometry"
 
 
