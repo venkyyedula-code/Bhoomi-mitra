@@ -75,9 +75,13 @@ class _KeyGuard(QObject):
             k = ev.key()
             if k not in (Qt.Key.Key_Backspace, Qt.Key.Key_Delete):
                 return False
+            if ev.modifiers() & (Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.AltModifier):
+                return False
             tool = self.tool
             if tool.canvas_.mapTool() is not tool:
                 return False
+            if not tool._has_key_target(k):
+                return False                # nothing to undo/delete here: let QGIS handle Delete/Backspace
             win = QApplication.activeWindow()
             if self.windows and win not in self.windows:
                 return False
@@ -237,6 +241,18 @@ class RidgeTool(QgsMapTool):
         if len(self.cur) >= 3:
             self.cur.append(QgsPointXY(self.cur[0]))
             self.finish_line()
+
+    def _has_key_target(self, key):
+        """Return True only when the ridge tool actually has something for Backspace / Delete to act on."""
+        if key == Qt.Key.Key_Backspace:
+            if self.mode == "adjust":
+                return bool(self._hist)
+            return bool(self.cur or self.lines)
+        if key == Qt.Key.Key_Delete:
+            if self.mode == "adjust" and self.sel is not None:
+                return True
+            return bool(self.cur or self.lines)
+        return False
 
     def undo_point(self):
         """Backspace: go back ONE point (draw) or undo the last adjustment (adjust).  Never deletes a polygon."""
@@ -703,9 +719,9 @@ class RidgeTool(QgsMapTool):
         if k in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
             self.finish_line()
             self.finished.emit()
-        elif k == Qt.Key.Key_Backspace:
+        elif k == Qt.Key.Key_Backspace and self._has_key_target(k):
             self.undo_point()
-        elif k == Qt.Key.Key_Delete:
+        elif k == Qt.Key.Key_Delete and self._has_key_target(k):
             self.delete_key()
         elif k == Qt.Key.Key_Escape:
             if self.mode == "adjust" and self._adjust_cancel_drag():

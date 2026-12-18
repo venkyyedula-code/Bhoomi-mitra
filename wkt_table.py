@@ -25,7 +25,7 @@ def _safe_xml_bytes(data):
 
 
 _TAG_RE = re.compile(r"<!\[CDATA\[(.*?)\]\]>|<!--.*?-->|<\?.*?\?>|<([^>]+)>|([^<]+)", re.S)
-_ATTR_RE = re.compile(r'([A-Za-z_][\w:.-]*)\s*=\s*(?:"([^"]*)"|'([^']*)')')
+_ATTR_RE = re.compile(r"""([A-Za-z_][\w:.-]*)\s*=\s*(?:"([^"]*)"|'([^']*)')""")
 
 
 class _XmlEl:
@@ -43,9 +43,14 @@ class _XmlEl:
     def __iter__(self):
         return iter(self.children)
 
+    def clear(self):
+        self.children.clear()
+        self.attrib.clear()
+        self.text = ""
+
     def iter(self):
         yield self
-        for ch in self.children:
+        for ch in list(self.children):
             yield from ch.iter()
 
 
@@ -89,7 +94,7 @@ class _MiniET:
     def iterparse(cls, stream, events=("end",)):
         data = stream.read() if hasattr(stream, "read") else stream
         root = cls.fromstring(data)
-        for ch in root.iter():
+        for ch in list(root.iter()):
             yield ("end", ch)
 
 
@@ -106,7 +111,7 @@ class TableError(Exception):
 
 
 def _local(tag):
-    return tag.rsplit("}", 1)[-1]
+    return tag.rsplit("}", 1)[-1].rsplit(":", 1)[-1]
 
 
 # ----------------------------------------------------------------------------------------------

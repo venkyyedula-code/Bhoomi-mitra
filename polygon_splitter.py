@@ -481,6 +481,10 @@ class PolygonSplitterPlugin:
             except Exception as _exc:
                 logging.getLogger(__name__).debug("%s", _exc)
         for act in self.actions:
+            try:
+                self.iface.unregisterMainWindowAction(act)
+            except Exception as _exc:
+                logging.getLogger(__name__).debug("%s", _exc)
             self.iface.removePluginMenu("&" + TITLE, act)
             if self.toolbar:
                 self.toolbar.removeAction(act)
