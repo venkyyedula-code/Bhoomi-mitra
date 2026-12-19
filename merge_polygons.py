@@ -4,7 +4,7 @@ import logging
 from qgis.core import QgsGeometry, QgsWkbTypes
 
 from .node_cleaner import tol_to_layer
-from .splitter_core import _writable_field_indexes
+from .splitter_core import _writable_field_indexes, refresh_derived
 
 
 class MergeError(Exception):
@@ -106,9 +106,10 @@ def merge_features(layer, feats, geom, keep_id=None, field_sources=None):
     if not layer.changeGeometry(keep.id(), _as_layer_type(layer, geom)):
         raise MergeError("The layer refused the new geometry.")
 
+    refresh_derived(layer, keep.id(), geom)          # area / perimeter fields follow the merged shape ...
     writable = set(_writable_field_indexes(layer))
     overrides = resolve_field_values(live_feats, keep.id(), field_sources)
-    for name, value in overrides.items():
+    for name, value in overrides.items():            # ... unless the user chose a value for that field
         idx = layer.fields().lookupField(name)
         if idx >= 0 and idx in writable:
             if not layer.changeAttributeValue(keep.id(), idx, value):

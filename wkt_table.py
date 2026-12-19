@@ -40,13 +40,13 @@ class _XmlEl:
     def get(self, key, default=None):
         return self.attrib.get(key, default)
 
-    def __iter__(self):
-        return iter(self.children)
-
     def clear(self):
         self.children.clear()
         self.attrib.clear()
         self.text = ""
+
+    def __iter__(self):
+        return iter(self.children)
 
     def iter(self):
         yield self

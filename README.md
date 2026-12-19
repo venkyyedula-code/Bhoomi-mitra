@@ -228,3 +228,72 @@ repeated. Tick *Separate layout for each LPM* for one sheet per parcel.
 
 ## 0.28.0
 - One look for the whole plugin: Bhoomi Mitra header on top of every tool window, logo colours, all options drawn as buttons.
+
+
+## 0.32.0 - Click polygon (one click inside a closed line boundary)
+- New toolbar button **Click polygon**. Keep the **polygon layer active**, click inside a closed boundary drawn with lines and that whole area becomes a polygon in the active layer. No need to trace the corners.
+- The boundary **line layer is chosen once** (asked automatically the first time; with only one line layer nothing is asked) and is saved in the project. The small arrow on the button shows it and lets you change it. After that you only click.
+- The area under the mouse is highlighted in orange before you click. Lines inside the boundary split it into smaller areas - the smallest closed area around your click is used. Several clicks = several polygons.
+- The same area is not added twice. One undoable edit per click (Ctrl+Z); the polygon is selected, so the Attribute input panel shows it at once. Right-click or Esc stops the tool.
+- If you get *No closed boundary*, two lines probably do not touch (a small gap); join them with Snap and try again. Different CRS of line and polygon layer are handled.
+- Not yet run inside QGIS (written without a QGIS installation) - please test and report.
+
+## 0.32.1
+- **Click polygon closes small gaps.** A line end that stops short of another line (snapping / vertex error) is joined to it before the areas are found, up to *Gap to close* (default 1 m; arrow on the button > Gap to close; 0 = off). Lines that already touch are not changed, and your line layer itself is never edited. Test: `python -m unittest acre_polygon_splitter.tests.test_gap_snap`.
+- **Polygon labels follow the visible part.** Labels use the centre of the part of the polygon on screen (same place as before when the whole polygon is visible). Zoom into any corner of a big polygon and its label is still shown. Label setups made by older versions are upgraded automatically once.
+
+## 0.33.0 - Click polygon: 1 cm gaps, shared vertices, Box mode
+- **Gap closed automatically: 1 cm** (snapping errors only). Arrow on the button > *Gap to close* changes it (in cm, 0 = off). This replaces the 1 m default of 0.32.1.
+- **Shared vertices with neighbours.** When the new polygon touches polygons already in the layer, both get the same vertices along the common edge: neighbour corners lying on the new edge are added to the new polygon (a corner within the gap distance is moved onto the neighbour's corner), and the new polygon's corners are added to the neighbour. Neighbours are only given extra vertices, never moved. Everything is part of the same undoable edit. Test: `python -m unittest acre_polygon_splitter.tests.test_vertex_share`.
+- **Two modes** (arrow menu): **One click = one polygon** (default) and **Box = all closed areas inside a dragged box** - drag a rectangle and every closed area whose inside point is in the box is added in one go (one Ctrl+Z; above 100 areas you are asked first; areas already in the layer are skipped; Esc cancels a box). In Box mode a plain click still adds the single area under the cursor. The mode is remembered.
+- Not yet run inside QGIS.
+
+## 0.33.1 - stability
+- Click polygon: new tool object and new preview bands on every start; all mouse handlers catch errors (written to Log Messages > Bhoomi Mitra, one short notice on the map); failed area search is not retried on each mouse move; gap setting cached.
+- Labels: old label setups are upgraded by swapping in a cloned labeling (never editing the live one while the canvas draws it), a moment after the project loads.
+- Unload: only this plug-in's own `projectRead` listener is removed; the button menu is released.
+- Static check of the whole package (pyflakes): no undefined names; all 21 QGIS-free test modules pass.
+
+## 0.33.2 - stability for every tool
+- New `safety.py`: every map tool (Ridge, Digitize pickers, Node fix, Node check, Attribute pick, Direction, Click polygon) has its mouse / key / activate / deactivate handlers guarded, and every toolbar button runs through a guard. An unexpected error goes to *Log Messages > Bhoomi Mitra* with one short notice on the map (at most every 10 s).
+- Checked without QGIS: pyflakes (no undefined names), every module imports, `initGui()` and `unload()` run, 22 test modules incl. random-input tests (`test_fuzz_geometry`).
+- **Please test inside QGIS** (not possible here): Click polygon one click / box mode / next to an existing polygon / gap of 1 cm; Ridge split; Split; Merge; Clean nodes; Fix errors; Match extents; labels while zooming into a big polygon; Attribute input; Print setup; Import / Recover WKT; unload and re-enable the plug-in. Send the Log Messages text of anything that misbehaves.
+
+## 0.33.3 - attributes in Split / Ridge split / Merge
+- Split and Ridge split share one writer (`commit_parts`). All ordinary fields are copied to every part; the optional suffix field still numbers the parts (`name_1`, `name_2` ...).
+- **Fixed:** fields whose default value is calculated from the shape (`$area`, `$perimeter`, `$length` ...) were copied unchanged, so every part showed the old polygon's area. They are now recalculated for each part, including part 1.
+- **Fixed:** fields with a UNIQUE constraint were copied as duplicates onto the new parts, which makes saving to GeoPackage / PostGIS fail. Those fields now get a fresh value (or NULL if the field has no default) on the new parts; part 1 keeps the original.
+- **Merge** recalculates such fields for the merged polygon; a value chosen in the Merge dialog still wins.
+- Note: an area typed into a plain field with NO default expression cannot be recognised by the plug-in; use a default value (`$area`) or the field calculator afterwards.
+
+## 0.34.0 - LPM numbering
+New toolbar button **LPM numbering** (polygon layer). Choose the **LPM field** (or *New field LPM_NO*) and the **start number**; *All polygons* or *Only the selected polygons*.
+1. **Auto** - starts at the **north-west (top-left)** polygon and goes toward the **south-east (bottom-right)**: row by row (default), column by column, or a diagonal sweep. Polygons count as one row when their centres are within half a typical polygon height.
+2. **Manual** - *Start clicking*, then click polygon 1, polygon 2 ... Every click gives the **next free number** (a missing number is always filled first, so no gap can appear). A polygon that already has a number is left alone. Backspace / Undo takes the last number back; right-click or Esc stops.
+3. **Follow a table** - survey / chalta number by survey number: all polygons of the 1st survey get 1-4, then the 2nd survey 5-... Survey numbers go in natural order (1, 2, 2/A, 10) or in the order a table lists them - this layer's table, or **another table / layer** (matched on the survey / chalta field). Inside a survey the NW to SE direction is used. Survey numbers that are not in the other table, and polygons without a survey number, are numbered last and reported. Optional *Restart at the start number for every survey* (then numbers repeat; off by default).
+- Rules kept by every mode: whole numbers, **no repeats, no gaps**. If you number only some polygons, the plug-in refuses numbers already used by the others (or use *Start after the highest number...*).
+- **Preview** table (click a row to flash the polygon). **Apply** writes everything as ONE edit; a confirmation appears when existing numbers will change.
+- **Undo / Redo** buttons in the window (also Ctrl+Z / Ctrl+Y). They act only on LPM numbering steps. QGIS clears its undo history when you **save the layer edits**, so undo before saving.
+- **Check numbers** reports empty, repeated and missing numbers; **Close gaps** renumbers an existing numbering continuously (same order, repeats removed).
+- Tests: `python -m unittest acre_polygon_splitter.tests.test_lpm_calc` (ordering, survey groups, gaps). Not yet run inside QGIS - please test on a copy.
+
+## 0.35.0 - LPM numbering: continue from the last number, and colours
+- **Continue an earlier numbering.** The window has a *Which polygons, and where the numbering starts* box that applies to all three ways: **All polygons / Only polygons without a number / Only the selected**, and **Start at number [ ] / Continue after the last number**. Example: 52 LPMs are done - choose *Only polygons without a number* + *Continue after the last number* and the next polygon gets **53**. The window shows the highest number now, how many polygons are numbered / empty, and where continuing starts. A layer that already has numbers opens on exactly these settings.
+- Still no repeats and no gaps: if the start would collide with a number the left-out polygons already use, the plug-in refuses and says why; if the numbers already given have a gap, it warns and *Close gaps* fixes it. In **Manual** mode the next free number is given (a gap is filled first, otherwise it continues after the highest).
+- **Colours.** *Colour the polygons* fills polygons that **have an LPM** and polygons that are **still empty** with two colours you pick (default green / red, see-through; colours are remembered). It is a rule-based symbology on the LPM field, so the colours **update by themselves** while you number and after Undo / Redo. Switch it off to get your own symbology back (it is kept inside the layer). Changing the LPM field re-applies the colours to the new field.
+- Note: the colouring replaces the layer's symbology while it is on (outline: thin dark grey).
+
+## 0.35.1 - stable release
+- LPM numbering: values are read from the layer once and re-read only when the layer changes (no slow window on big layers); every number that is WRITTEN is always computed from a fresh read. NaN / odd values are treated as empty. A survey field missing in the other table is reported instead of failing. Layer listeners are removed when the window closes.
+- Checks run on every build (no QGIS needed): pyflakes (no undefined names), all 23 test modules incl. random-input tests (`test_fuzz_geometry`, `test_lpm_calc`), import of every module and plug-in load / unload with a stand-in for QGIS, and a simulation of the LPM window against a fake layer (Auto, Manual, Follow a table, continue after 52, undo / redo, close gaps: numbers never repeat, never skip).
+- Known limits: the QGIS-side code (drawing, editing, rendering, symbology) can only be proven inside QGIS - please run the checklist in 0.33.2 plus *LPM numbering* (all three ways, continue from the next number, colours on / off, Undo / Redo) on a copy of your data. Anything unexpected is written to *Log Messages > Bhoomi Mitra*.
+
+## 0.35.2 - Print setup: smooth, no more 'not responding'
+Causes found and fixed:
+1. **The whole layer was read with geometry for every sheet.** With *separate sheet for each LPM* and many LPMs this repeated N times. Now the LPM column is read **without geometry, once per run** (and the found / not found check uses the same quick read).
+2. **Neighbour search was slow** (every edge re-opened every neighbour ring). Rings are now prepared once and far rings are skipped: same results (checked on 150 random cases against the old code), about **15x faster** on a large polygon with many neighbours.
+3. **Nothing kept QGIS alive** during a long run and a second click could start a second run. Now a **progress window with Cancel** shows the step (reading / designing / building / PDF), the window keeps responding while the layout is built, Cancel stops cleanly (no half-made layout), and a click during a run is ignored.
+4. **Stale index:** after LPM numbers were edited, the found / not found message could be wrong (same number of features). The index now refreshes whenever the layer changes.
+5. A polygon with more than 400 corners gives a warning (the table gets long).
+- Tests: `test_print_calc` (23) incl. far-ring equivalence. A simulation of the run (normal, Cancel, error, second click, PDF export) passes.
+- Not fixable from outside QGIS: exporting a very long PDF is one QGIS call that cannot be interrupted - the progress window shows "writing the PDF" while it works.

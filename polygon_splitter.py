@@ -18,6 +18,7 @@ from . import canvas_items
 from .direction_tool import DirectionTool
 from .splitter_core import GEOM_LINE, GEOM_POINT, GEOM_POLYGON, UNITS, SplitError, split_feature
 from .splitter_dialog import SplitterDialog
+from .safety import safe_slot
 from .ui_kit import BASE_QSS, add_banner, busy_cursor, install_theme, remove_theme
 
 TITLE = "Bhoomi Mitra"
@@ -37,6 +38,7 @@ _P, _L, _PT, _N = "polygon", "line", "point", "none"
 LAYER_RULES = {
     "Split": ((_P,), "a polygon layer"),
     "Ridge split": ((_P,), "a polygon layer"),
+    "Click polygon": ((_P,), "a polygon layer"),
     "Merge": ((_P,), "a polygon layer"),
     "Clean nodes": ((_P,), "a polygon layer"),
     "Node check": ((_P,), "a polygon layer"),
@@ -45,6 +47,7 @@ LAYER_RULES = {
     "Recover WKT": ((_P,), "a polygon layer"),
     "Print setup": ((_P,), "a polygon layer"),
     "Attribute input": ((_P, _L, _PT), "a vector layer"),
+    "LPM numbering": ((_P,), "a polygon layer"),
     "Attribute labels": ((_P, _L, _N), "a polygon or line layer (or no layer)"),
     "Attribute search": ((_P, _L, _PT, _N), "any vector layer (or no layer)"),
     "Move": ((_P, _L, _PT), "a point, line or polygon layer"),
@@ -83,6 +86,10 @@ class PolygonSplitterPlugin:
         self._wait = None
         self._attr_dock = None
         self._attr_act = None
+        self._fill_tool = None
+        self._fill_act = None
+        self._fill_menu = None
+        self._proj_slot = None
 
     # ---- QGIS plugin API ------------------------------------------------
     def _icon(self, name):
@@ -92,7 +99,8 @@ class PolygonSplitterPlugin:
         act = QAction(self._icon(icon), text, self.iface.mainWindow())
         act.setToolTip("<b>%s</b><br>%s" % (text, tip))
         act.setStatusTip(tip)
-        act.triggered.connect(lambda *_: slot())
+        _safe = safe_slot(text, slot)
+        act.triggered.connect(lambda *_: _safe())
         self._ruled.append((act, text, tip))
         if on_toolbar:
             (toolbar or self.toolbar).addAction(act)
@@ -106,7 +114,7 @@ class PolygonSplitterPlugin:
         self.toolbar.setObjectName("PolygonSplitterToolbar")
         # compact icon-only toolbar so all tools fit in one narrow row (hover shows full tooltip)
         self.toolbar.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
-        self.toolbar.setIconSize(QSize(32, 32))      # bigger icons
+        self.toolbar.setIconSize(QSize(26, 26))      # slightly smaller icons (was 32)
         # --- branding: the Bhoomi Mitra logo opens the Quick guide / About ---
         self._add("Bhoomi Mitra", "icon_bhoomi_mitra.png", self.run_help,
                   "Bhoomi Mitra – Revenue Survey tools. Click for the quick guide (what every button does).")
@@ -118,6 +126,34 @@ class PolygonSplitterPlugin:
         self._add("Ridge split", "icon_ridge.svg", self.run_ridge,
                   "Cut the selected polygon along a line you draw on the map, straight or curved. Drag the points "
                   "to adjust it and watch the areas change live. No need to select the polygon.")
+        self._fill_act = self._add(
+            "Click polygon", "icon_clickfill.svg", self.run_boundary_fill,
+            "Make a polygon by ONE click inside a closed line boundary - no need to trace the corners. "
+            "Keep the POLYGON layer active; the boundary line layer is chosen only once (arrow = change it). "
+            "Right-click or Esc to stop.")
+        self._fill_act.setCheckable(True)
+        self._fill_menu = QMenu(self.iface.mainWindow())
+        self._fill_layer_act = self._fill_menu.addAction("Boundary line layer...")
+        self._fill_layer_act.triggered.connect(lambda *_: self.choose_boundary_layer())
+        self._fill_menu.addSeparator()
+        self._fill_mode_acts = {}
+        _grp = QActionGroup(self._fill_menu)
+        for _m, _t in (("single", "One click = one polygon (default)"),
+                       ("box", "Box = all closed areas inside a dragged box")):
+            _a = self._fill_menu.addAction(_t)
+            _a.setCheckable(True)
+            _grp.addAction(_a)
+            _a.triggered.connect(lambda *_, m=_m: self.set_boundary_mode(m))
+            self._fill_mode_acts[_m] = _a
+        self._fill_menu.addSeparator()
+        self._fill_gap_act = self._fill_menu.addAction("Gap to close...")
+        self._fill_gap_act.triggered.connect(lambda *_: self.choose_boundary_gap())
+        self._fill_menu.aboutToShow.connect(self._refresh_fill_menu)
+        self._fill_act.setMenu(self._fill_menu)
+        try:
+            self.toolbar.widgetForAction(self._fill_act).setPopupMode(QToolButton.ToolButtonPopupMode.MenuButtonPopup)
+        except Exception as _exc:
+            logging.getLogger(__name__).debug("%s", _exc)
         self._add("Merge", "icon_merge.svg", self.run_merge,
                   "Join the selected neighbouring polygons into one. You choose whose attributes are kept. "
                   "First select 2 or more polygons.")
@@ -172,6 +208,9 @@ class PolygonSplitterPlugin:
             self.iface.registerMainWindowAction(self._attr_act, "Ctrl+Alt+A")
         except Exception as _exc:
             logging.getLogger(__name__).debug("%s", _exc)
+        self._add("LPM numbering", "icon_lpm.svg", self.run_lpm,
+                  "Number the polygons: automatic from the north-west to the south-east corner, by clicking "
+                  "1, 2, 3 ..., or survey number by survey number. No gaps, no repeats, with Undo / Redo.")
         a_lbl = self._add("Attribute labels", "icon_labels.svg", self.run_labels,
                           "Multi-line coloured labels from the attributes (NULLs skipped). Tick an attribute - "
                           "the label shows on the map at once. Keyboard: Ctrl+Alt+L")
@@ -214,6 +253,25 @@ class PolygonSplitterPlugin:
         except Exception as _exc:
             logging.getLogger(__name__).debug("%s", _exc)
         self._update_actions()
+        QTimer.singleShot(1500, self._upgrade_labels)
+        def _proj_slot(*_):
+            QTimer.singleShot(1500, self._upgrade_labels)
+        self._proj_slot = _proj_slot
+        try:
+            self.iface.projectRead.connect(self._proj_slot)
+        except Exception as _exc:
+            logging.getLogger(__name__).debug("%s", _exc)
+
+    def _upgrade_labels(self, *_):
+        """Labels made by earlier versions: show on the visible part of a polygon when zoomed in."""
+        if self.toolbar is None:                 # plugin already unloaded
+            return
+        try:
+            from .label_centroid import upgrade_layer
+            for lyr in QgsProject.instance().mapLayers().values():
+                upgrade_layer(lyr)
+        except Exception as _exc:
+            logging.getLogger(__name__).debug("%s", _exc)
 
     # ---- one length unit for the whole plugin ------------------------------------
     def _add_unit_button(self):
@@ -431,6 +489,10 @@ class PolygonSplitterPlugin:
                 logging.getLogger(__name__).debug("%s", _exc)
 
     def unload(self):
+        try:                                              # only OUR slot - never the other listeners of the signal
+            self.iface.projectRead.disconnect(self._proj_slot)
+        except Exception as _exc:
+            logging.getLogger(__name__).debug("%s", _exc)
         remove_theme(getattr(self, "_theme_filter", None))
         for sig in (self.iface.currentLayerChanged, QgsProject.instance().layersAdded,
                     QgsProject.instance().layersRemoved):
@@ -445,6 +507,13 @@ class PolygonSplitterPlugin:
             logging.getLogger(__name__).debug("%s", _exc)
         self._stop_wait()
         self._drop_attr_dock()
+        if self._fill_tool is not None:
+            try:
+                if self.canvas.mapTool() is self._fill_tool:
+                    self.canvas.unsetMapTool(self._fill_tool)
+            except Exception as _exc:
+                logging.getLogger(__name__).debug("%s", _exc)
+            self._fill_tool = None
         try:
             self.iface.mapCanvas().mapToolSet.disconnect(self._tool_set)
         except Exception as _exc:
@@ -497,6 +566,15 @@ class PolygonSplitterPlugin:
         except Exception as _exc:
             logging.getLogger(__name__).debug("%s", _exc)
         self._unique_dialogs.clear()
+        if self._fill_menu is not None:
+            try:
+                if self._fill_act is not None:
+                    self._fill_act.setMenu(None)
+                self._fill_menu.deleteLater()
+            except Exception as _exc:
+                logging.getLogger(__name__).debug("%s", _exc)
+            self._fill_menu = None
+        self._fill_act = None
         for tb in (self.toolbar, self.dig_toolbar):
             if tb:
                 tb.deleteLater()
@@ -605,6 +683,11 @@ class PolygonSplitterPlugin:
             logging.getLogger(__name__).debug("%s", _exc)
 
     def _tool_set(self, new, _old=None):
+        if self._fill_act is not None:
+            try:
+                self._fill_act.setChecked(new is not None and new is self._fill_tool)
+            except Exception as _exc:
+                logging.getLogger(__name__).debug("%s", _exc)
         if not self._our_tool(new):
             QTimer.singleShot(0, self._purge_if_idle)
 
@@ -633,6 +716,76 @@ class PolygonSplitterPlugin:
             dlg.refresh_selection()
         except Exception as _exc:
             logging.getLogger(__name__).debug("%s", _exc)
+
+    # ---- click inside a closed line boundary -> polygon -------------------------------------
+    def _refresh_fill_menu(self):
+        from . import boundary_fill as bf
+        lyr = bf.get_layer()
+        self._fill_gap_act.setText("Gap to close: %.1f cm  (change...)" % (bf.gap_metres() * 100.0))
+        for _m, _a in self._fill_mode_acts.items():
+            _a.setChecked(bf.get_mode() == _m)
+        self._fill_layer_act.setText("Boundary line layer: %s  (change...)" % lyr.name() if lyr is not None
+                                     else "Boundary line layer: not chosen yet (choose...)")
+
+    def set_boundary_mode(self, mode):
+        from . import boundary_fill as bf
+        bf.set_mode(mode)
+        self._msg("Click polygon: one click = one polygon." if mode == "single" else
+                  "Click polygon: drag a box to add every closed area inside it (a click still adds one).", INFO, 5)
+
+    def choose_boundary_gap(self):
+        from qgis.PyQt.QtWidgets import QInputDialog
+        from . import boundary_fill as bf
+        v, ok = QInputDialog.getDouble(
+            self.iface.mainWindow(), TITLE,
+            "Close gaps between boundary lines up to (centimetres).\nOnly snapping errors need this; keep it small. "
+            "0 = off:", bf.gap_metres() * 100.0, 0.0, 500.0, 1)
+        if ok:
+            bf.set_gap_metres(v / 100.0)
+            self._msg("Gaps up to %.1f cm are closed when you click." % v, INFO, 4)
+
+    def choose_boundary_layer(self):
+        from . import boundary_fill as bf
+        lines = bf.line_layers()
+        if not lines:
+            self._msg("There is no line layer in the project. Add the boundary LINE layer first.", WARNING)
+            return None
+        cur = bf.get_layer()
+        if len(lines) == 1:                       # nothing to choose
+            bf.set_layer(lines[0])
+            return lines[0]
+        return bf.pick_layer(self.iface.mainWindow(), cur)
+
+    def _leave_fill_tool(self):
+        """Switch back to Pan - queued, so the tool is not replaced while it is still handling its own click."""
+        try:
+            if self._fill_tool is not None and self.canvas.mapTool() is self._fill_tool:
+                self.iface.actionPan().trigger()
+        except Exception as _exc:
+            logging.getLogger(__name__).debug("%s", _exc)
+
+    def run_boundary_fill(self):
+        self._stop_wait()
+        if self._fill_tool is not None and self.canvas.mapTool() is self._fill_tool:
+            self.iface.actionPan().trigger()      # second click on the button = stop
+            return
+        layer = self._polygon_layer()
+        if layer is None:
+            self._fill_act.setChecked(False)
+            return
+        from . import boundary_fill as bf
+        if bf.get_layer() is None and self.choose_boundary_layer() is None:
+            self._fill_act.setChecked(False)
+            return
+        from .boundary_tool import BoundaryClickTool
+        tool = BoundaryClickTool(self.iface)             # a fresh tool every time: no stale map items
+        tool.leave.connect(lambda: QTimer.singleShot(0, self._leave_fill_tool))
+        self._fill_tool = tool                           # (the previous one is released once it is inactive)
+        self.canvas.setMapTool(tool)
+        self._fill_act.setChecked(True)
+        from . import boundary_fill as bf2
+        self._msg("Click inside a closed line boundary to make a polygon in “%s”%s. Right-click or Esc to stop."
+                  % (layer.name(), "; or drag a box for many" if bf2.get_mode() == "box" else ""), INFO, 6)
 
     def run_ridge(self):
         layer = self._polygon_layer()                  # no selection needed: the polygon is whatever the line crosses
@@ -745,6 +898,17 @@ class PolygonSplitterPlugin:
             dock.deleteLater()
         except Exception as _exc:
             logging.getLogger(__name__).debug("%s", _exc)
+
+    def run_lpm(self):
+        layer = self._polygon_layer()
+        if layer is None:
+            return
+        from .lpm_numbering_dialog import LpmDialog
+        self._open_unique("lpm", lambda: LpmDialog(self.iface, layer, self.iface.mainWindow()), layer=layer,
+                          steps_key="lpm",
+                          steps_text="<b>1.</b> Choose the LPM field and how to number (Auto / Manual / Follow a table). "
+                                     "&nbsp; <b>2.</b> Press <b>Preview</b>. &nbsp; <b>3.</b> Press <b>Apply</b> "
+                                     "(Undo / Redo are in the window; save the layer edits at the end).")
 
     def run_labels(self):
         from .labels_search_dialog import LabelsSearchDialog

@@ -168,6 +168,22 @@ def _overlap(p, q, a, b, tol):
     return max(0.0, hi - lo)
 
 
+def prepare_rings(others):
+    """{lpm: [rings]} -> {lpm: [(open ring, (xmin, ymin, xmax, ymax)), ...]}  (computed ONCE, not for every edge)."""
+    prepared = {}
+    for lpm, rings in others.items():
+        lst = []
+        for ring in rings:
+            r = open_ring(ring)
+            if len(r) < 2:
+                continue
+            xs = [pt[0] for pt in r]
+            ys = [pt[1] for pt in r]
+            lst.append((r, (min(xs), min(ys), max(xs), max(ys))))
+        prepared[lpm] = lst
+    return prepared
+
+
 def side_neighbours(nodes, others, tol=0.15, min_share=0.25):
     """For every edge of `nodes` find the neighbour that shares most of it.
 
@@ -176,16 +192,18 @@ def side_neighbours(nodes, others, tol=0.15, min_share=0.25):
     Returns a list (one entry per edge) of lpm or None (nobody shares at least `min_share` of the edge)."""
     n = len(nodes)
     res = []
+    prepared = prepare_rings(others)                  # once per call: the old code re-opened every ring per edge
     for i in range(n):
         p, q = nodes[i], nodes[(i + 1) % n]
         L = dist(p, q)
         best, best_len = None, 0.0
         xmin, xmax = min(p[0], q[0]) - tol, max(p[0], q[0]) + tol
         ymin, ymax = min(p[1], q[1]) - tol, max(p[1], q[1]) + tol
-        for lpm, rings in others.items():
+        for lpm, rings in prepared.items():
             tot = 0.0
-            for ring in rings:
-                r = open_ring(ring)
+            for r, bb in rings:
+                if bb[2] < xmin or bb[0] > xmax or bb[3] < ymin or bb[1] > ymax:
+                    continue                           # this ring is nowhere near the edge
                 m = len(r)
                 for j in range(m):
                     a, b = r[j], r[(j + 1) % m]
@@ -204,6 +222,7 @@ def neighbour_stubs(nodes, others, length, tol=0.15):
     (the blue ticks of the Bhunaksha sheet).  Returns [((x1, y1), (x2, y2)), ...] starting at the node."""
     stubs, seen = [], set()
     n = len(nodes)
+    prepared = prepare_rings(others)
 
     def on_boundary(pt):                          # pt lies on the parcel's own outline
         for i in range(n):
@@ -213,9 +232,10 @@ def neighbour_stubs(nodes, others, length, tol=0.15):
         return False
 
     for node in nodes:
-        for rings in others.values():
-            for ring in rings:
-                r = open_ring(ring)
+        for rings in prepared.values():
+            for r, bb in rings:
+                if bb[2] < node[0] - tol or bb[0] > node[0] + tol or bb[3] < node[1] - tol or bb[1] > node[1] + tol:
+                    continue                      # the node is not near this ring
                 m = len(r)
                 for j in range(m):
                     if dist(r[j], node) > tol:

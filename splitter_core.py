@@ -3,7 +3,7 @@
 import logging
 import math
 
-from qgis.core import (NULL, QgsDistanceArea, QgsFeatureRequest, QgsFields, QgsGeometry,
+from qgis.core import (NULL, QgsDistanceArea, QgsFeatureRequest, QgsFieldConstraints, QgsFields, QgsGeometry,
                        QgsPointXY, QgsProject, QgsUnitTypes, QgsVectorLayerUtils, QgsWkbTypes)
 
 # --- version shims (QGIS 3.16 ... 3.4x, scoped enums from 3.30) ----------
@@ -501,10 +501,68 @@ def target_areas(total, p, k=1.0):
     return [total * v / s for v in vals]
 
 
+def exact_area_cuts(sweep, geom, targets):
+    """Cut positions found on the REAL split pieces.
+
+    The side-matching sweep estimates "area below the cut" from a model polygon built from the two
+    side chains.  On irregular parcels that model can differ from what the straight cut line really
+    separates, so a typed 1.000 acre could come out as 0.99.  Here every cut is bisected on the area
+    of the piece that splitGeometry() actually returns, one part after the other, so each part has
+    exactly the typed extent."""
+    total = geom.area()
+    tol = total * 1e-10
+    remaining = QgsGeometry(geom)
+    tprev = 0.0 if sweep.fan else sweep.tmin
+    thi = 1.0 if sweep.fan else sweep.tmax
+    cuts = []
+
+    def real_split(rem, t):
+        g = QgsGeometry(rem)
+        out = g.splitGeometry(sweep.cut_line(t), False)
+        if not _is_success(out[0]):
+            return None
+        low, high = sweep.classify([g] + list(out[1]), t)
+        return (low, high) if (low and high) else None
+
+    for tgt in targets[:-1]:
+        rem_area = remaining.area()
+        done_area = total - rem_area
+        lo, hi, t = tprev, thi, 0.5 * (tprev + thi)
+        for _ in range(BISECT_ITER):
+            t = 0.5 * (lo + hi)
+            try:
+                res = real_split(remaining, t)
+            except SplitError:
+                res = None
+            if res is None:                       # cut line did not split: fall back on the model
+                a = sweep.area_below(t) - done_area
+            else:
+                a = _merge(res[0]).area()
+            if abs(a - tgt) <= tol:
+                break
+            if a < tgt:
+                lo = t
+            else:
+                hi = t
+        cuts.append(t)
+        tprev = t
+        res = real_split(remaining, t)
+        if res is None:
+            raise SplitError("A cut did not divide the polygon.")
+        remaining = _merge(res[1])
+    return cuts
+
+
 def area_cuts(sweep, geom, p, k):
     total = geom.area()
+    targets = target_areas(total, p, k)
+    if getattr(sweep, "fan", False):
+        try:
+            return exact_area_cuts(sweep, geom, targets)
+        except Exception as _exc:
+            logging.getLogger(__name__).debug("%s", _exc)
     cuts, cum = [], 0.0
-    for a in target_areas(total, p, k)[:-1]:
+    for a in targets[:-1]:
         cum += a
         cuts.append(sweep.solve_area(cum, total))
     return cuts
@@ -613,6 +671,12 @@ def _build_parts(work, p, k):
                 raise SplitError("A part came out empty.")
             if not verify_tiling(work, parts):
                 raise SplitError("Parts do not tile the polygon exactly (gap/overlap); nothing changed.")
+            if sw.fan and p.divide_by == "area":
+                # the typed extents must really be what comes out; otherwise use straight (exact) cuts
+                want = target_areas(work.area(), p, k)
+                if len(want) != len(parts) or any(abs(g.area() - w) > work.area() * 1e-7
+                                                  for g, w in zip(parts, want)):
+                    raise SplitError("Side-matching cuts could not give the typed extents exactly.")
             return sw, cuts, parts
         except SplitError as e:
             err = e
@@ -680,6 +744,56 @@ def _writable_field_indexes(layer):
             continue
         writable.append(i)
     return writable
+
+
+_GEO_TOKENS = ("$area", "$perimeter", "$length", "$geometry", "$x", "$y", "area(", "perimeter(", "length(",
+               "centroid(", "bounds", "geom_to_wkt", "x(", "y(")
+
+
+def geometry_derived_fields(layer):
+    """Indexes of fields whose default-value expression is computed from the geometry ($area, $perimeter ...):
+    their stored value must be recalculated for every part, never copied from the original polygon."""
+    out = set()
+    fields = layer.fields()
+    for i in range(fields.count()):
+        try:
+            ddef = layer.defaultValueDefinition(i)
+            expr = (ddef.expression() or "").lower()
+            apply_upd = bool(ddef.isValid() and ddef.applyOnUpdate())
+        except Exception as _exc:
+            logging.getLogger(__name__).debug("%s", _exc)
+            continue
+        if expr and (apply_upd or any(t in expr for t in _GEO_TOKENS)):
+            out.add(i)
+    return out
+
+
+def unique_field_indexes(layer):
+    """Indexes of fields with a UNIQUE constraint: a copy onto a new part would be a duplicate (the save fails)."""
+    out = set()
+    for i in range(layer.fields().count()):
+        try:
+            if layer.fieldConstraints(i) & QgsFieldConstraints.ConstraintUnique:
+                out.add(i)
+        except Exception as _exc:
+            logging.getLogger(__name__).debug("%s", _exc)
+            continue
+    return out
+
+
+def refresh_derived(layer, fid, geom, only=None):
+    """Recalculate the geometry-derived fields of feature `fid` for its new geometry (layer in edit mode)."""
+    try:
+        idxs = geometry_derived_fields(layer) & set(_writable_field_indexes(layer))
+        if only is not None:
+            idxs &= set(only)
+        if not idxs:
+            return
+        tmp = QgsVectorLayerUtils.createFeature(layer, QgsGeometry(geom))
+        for i in idxs:
+            layer.changeAttributeValue(fid, i, tmp.attribute(i))
+    except Exception as _exc:
+        logging.getLogger(__name__).debug("%s", _exc)
 
 
 def commit_parts(layer, feat, work, parts, suffix_field=None):
@@ -750,23 +864,29 @@ def commit_parts(layer, feat, work, parts, suffix_field=None):
         v = src.attribute(sfx_idx)
         return str(n) if v is None or v == NULL else "%s_%d" % (v, n)
 
+    derived = geometry_derived_fields(layer)
+    unique = unique_field_indexes(layer)
+
     if not layer.changeGeometry(fid, final[0]):
         raise RuntimeError("Could not update geometry of original feature.")
+    refresh_derived(layer, fid, final[0])                      # area / perimeter fields of part 1
     if sfx_idx >= 0 and sfx_idx in base_attrs:
         layer.changeAttributeValue(fid, sfx_idx, label(1))
 
     for n, g in enumerate(final[1:], start=2):
-        a = dict(base_attrs)
-        if sfx_idx >= 0 and sfx_idx in a:
-            a[sfx_idx] = label(n)
-        nf = QgsVectorLayerUtils.createFeature(layer, g, a)
-        for i, v in a.items():
+        nf = QgsVectorLayerUtils.createFeature(layer, g)       # defaults (counters, $area ...) for THIS part
+        for i, v in base_attrs.items():
+            if i in derived or i in unique:
+                continue                                       # recalculated / kept unique, never a stale copy
             nf.setAttribute(i, v)
+        if sfx_idx >= 0 and sfx_idx in base_attrs:
+            nf.setAttribute(sfx_idx, label(n))
         if not layer.addFeature(nf):
             raise RuntimeError("The layer refused a new part.")
 
     for nid, ng in nb_updates.items():
         if not layer.changeGeometry(nid, ng):
             raise RuntimeError("Could not update a neighbouring polygon (feature %s)." % nid)
+        refresh_derived(layer, nid, ng)
 
     return {"parts": len(final), "neighbours": len(nb_updates), "suffix_skipped": suffix_skipped}

@@ -24,6 +24,7 @@ from qgis.PyQt.QtGui import QColor, QCursor
 from qgis.PyQt.QtWidgets import QAbstractSpinBox, QApplication, QComboBox, QLineEdit, QPlainTextEdit, QTextEdit
 from qgis.core import QgsGeometry, QgsPointXY
 from qgis.gui import QgsMapTool, QgsRubberBand
+from .safety import guard_tool
 from .canvas_items import TrackedBand, TrackedMarker
 
 from . import line_ops as lo
@@ -109,6 +110,7 @@ def _pt(t):
     return QgsPointXY(t[0], t[1])
 
 
+@guard_tool
 class RidgeTool(QgsMapTool):
     linesChanged = pyqtSignal()     # finished lines changed or a freehand stroke ended
     finished = pyqtSignal()         # Enter / right-click on an empty line
@@ -514,7 +516,7 @@ class RidgeTool(QgsMapTool):
 
     # ---- drawing ---------------------------------------------------------
     def _redraw(self, cursor=None):
-        done = [list(l) for i, l in enumerate(self.lines) if i != self.active]
+        done = [list(line) for i, line in enumerate(self.lines) if i != self.active]
         if done:
             self._rb_done.setToGeometry(QgsGeometry.fromMultiPolylineXY(done), None)
         else:

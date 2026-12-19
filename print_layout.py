@@ -62,10 +62,26 @@ def log(msg):
 
 
 # ===================================================================== reading the layer =======================
+def _no_geometry():
+    try:
+        return QgsFeatureRequest.NoGeometry
+    except AttributeError:
+        from qgis.core import Qgis
+        return Qgis.FeatureRequestFlag.NoGeometry
+
+
 def lpm_index(layer, field):
-    """{normalised lpm text: [feature ids]} for the whole layer (used for 'found / not found')."""
+    """{normalised lpm text: [feature ids]} for the whole layer (used for 'found / not found').
+    Reads ONLY the LPM column - no geometry - so it stays quick on big layers."""
     idx = {}
-    for f in layer.getFeatures():
+    req = QgsFeatureRequest().setFlags(_no_geometry())
+    fi = layer.fields().indexFromName(field)
+    if fi >= 0:
+        try:
+            req.setSubsetOfAttributes([fi])
+        except Exception as _exc:
+            logging.getLogger(__name__).debug("%s", _exc)
+    for f in layer.getFeatures(req):
         key = pc.norm_lpm(f[field])
         if key:
             idx.setdefault(key, []).append(f.id())
@@ -109,10 +125,12 @@ def _crs_texts(crs):
     return datum, proj
 
 
-def collect_parcels(layer, lpm_field, lpms, opts):
-    """Read the wanted LPMs.  Returns (parcels, missing, warnings, crs)."""
+def collect_parcels(layer, lpm_field, lpms, opts, index=None, tick=None):
+    """Read the wanted LPMs.  Returns (parcels, missing, warnings, crs).
+    index  the {lpm: [ids]} of lpm_index() when the caller already has it (it is built once per run, not per sheet)
+    tick   called after every parcel; it may raise PrintError to stop (the Cancel button)"""
     wanted = [pc.norm_lpm(x) for x in lpms]
-    idx = lpm_index(layer, lpm_field)
+    idx = index if index is not None else lpm_index(layer, lpm_field)
     missing = [x for x in wanted if x not in idx]
     found = [x for x in wanted if x in idx]
     if not found:
@@ -155,6 +173,8 @@ def collect_parcels(layer, lpm_field, lpms, opts):
         if g.isMultipart() and len(g.asMultiPolygon()) > 1:
             warnings.append("LPM %s has several parts - the table lists the largest part." % key)
         ring = pc.open_ring(outer)
+        if len(ring) > 400:
+            warnings.append("LPM %s has %d corners - the table will be long and the layout slow to build." % (key, len(ring)))
         numbered = pc.number_ring(ring, opts.get("numbering", "north"))
         nodes = [p for _, p in numbered]
         # neighbours: every other polygon that touches this one
@@ -187,6 +207,8 @@ def collect_parcels(layer, lpm_field, lpms, opts):
                 area = pc.area_to_m2(float(feat[opts["area_field"]]), opts.get("area_unit", "acre"))
             except (TypeError, ValueError):
                 warnings.append("LPM %s: the area field is empty - area calculated from the polygon." % key)
+        if tick is not None:
+            tick(key)
         parcels.append(dict(lpm=key, nodes=nodes, lat=[p.y() for p in ll], lon=[p.x() for p in ll],
                             sides=pc.side_lengths(nodes), neigh=neigh_edge, stubs=[], area_m2=area, uid=uid,
                             _others=others))
@@ -296,8 +318,9 @@ def _make_label(layout, prim, base="Arial"):
     return lab
 
 
-def build_layout(project, name, sheet, font="Arial"):
-    """Create the print layout in `project` (added to the layout manager) and return it."""
+def build_layout(project, name, sheet, font="Arial", tick=None):
+    """Create the print layout in `project` (added to the layout manager) and return it.
+    tick  called every 60 items so the caller can keep its window alive / honour Cancel (it may raise)."""
     mgr = project.layoutManager()
     base, n = name, 1
     while mgr.layoutByName(name) is not None:
@@ -328,7 +351,9 @@ def build_layout(project, name, sheet, font="Arial"):
 
     groups = {}
     rect_t = _e(QgsLayoutItemShape, "Shape", "Rectangle")
-    for pr in sheet.prims:
+    for n_item, pr in enumerate(sheet.prims):
+        if tick is not None and n_item % 60 == 0:
+            tick()
         kind, page = pr["kind"], pr["page"]
         try:
             if kind == "text":

@@ -124,7 +124,8 @@ def analyse(layer, fids, opts, scope_all=False):
     for i, p in enumerate(final_pts):
         owners.setdefault(p, set()).add(own[i][0])
     shared = {p for p, s in owners.items() if len(s) > 1} if opts.keep_shared else set()
-    prot = (lambda p: p in shared)
+    def prot(p):
+        return p in shared
 
     # ---- clean ring by ring ---------------------------------------------
     removed = []

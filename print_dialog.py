@@ -4,10 +4,11 @@ import logging
 import os
 import traceback
 
-from qgis.PyQt.QtCore import QSettings, QTimer
+from qgis.PyQt.QtCore import QSettings, Qt, QTimer
 from qgis.PyQt.QtGui import QFont, QFontDatabase
 from qgis.PyQt.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QFileDialog, QFontComboBox, QGridLayout,
-                                 QGroupBox, QHBoxLayout, QLabel, QLineEdit, QPushButton, QVBoxLayout, QWidget)
+                                 QGroupBox, QHBoxLayout, QLabel, QLineEdit, QProgressDialog, QPushButton,
+                                 QVBoxLayout, QWidget)
 from qgis.core import QgsCoordinateReferenceSystem, QgsMessageLog, QgsProject, QgsVectorLayer, QgsWkbTypes
 from qgis.gui import QgsProjectionSelectionWidget
 
@@ -118,6 +119,9 @@ class PrintDialog(QDialog):
         fit_dialog(self, 500, 540)
         self._idx = {}
         self._idx_key = None
+        self._idx_dirty = True
+        self._watched = None
+        self._running = False
         self._timer = QTimer(self)
         self._timer.setSingleShot(True)
         self._timer.setInterval(350)
@@ -357,17 +361,40 @@ class PrintDialog(QDialog):
     def _schedule(self, *_):
         self._timer.start()
 
-    def _index(self):
+    _SIGNALS = ("layerModified", "attributeValueChanged", "featureAdded", "featureDeleted", "editingStopped",
+                "afterCommitChanges", "afterRollBack")
+
+    def _touch(self, *_):
+        self._idx_dirty = True
+
+    def _watch(self, lyr):
+        """Mark the LPM index out of date whenever the layer changes (it used to go stale: same feature count)."""
+        if lyr is self._watched:
+            return
+        old, self._watched = self._watched, lyr
+        for layer, connect in ((old, False), (lyr, True)):
+            if layer is None:
+                continue
+            for name in self._SIGNALS:
+                try:
+                    sig = getattr(layer, name)
+                    (sig.connect if connect else sig.disconnect)(self._touch)
+                except Exception as _exc:
+                    logging.getLogger(__name__).debug("%s", _exc)
+        self._idx_dirty = True
+
+    def _index(self, fresh=False):
         lyr, fld = self.layer(), self.lpm_field.currentText()
         if lyr is None or not fld or lyr.fields().indexFromName(fld) < 0:
             return {}
-        key = (lyr.id(), fld, lyr.featureCount())
-        if key != self._idx_key:
+        self._watch(lyr)
+        key = (lyr.id(), fld)
+        if fresh or self._idx_dirty or key != self._idx_key:
             try:
                 self._idx = pl.lpm_index(lyr, fld)
             except Exception:
                 self._idx = {}
-            self._idx_key = key
+            self._idx_key, self._idx_dirty = key, False
         return self._idx
 
     def _refresh_found(self):
@@ -429,6 +456,8 @@ class PrintDialog(QDialog):
         s.setValue(_KEY % "stubs", self.stubs.isChecked())
 
     def _run(self, export):
+        if self._running:                           # a click while a run is still going must not start a second one
+            return
         lyr = self.layer()
         if lyr is None:
             self._set_status("There is no polygon layer in the project.", "error")
@@ -457,11 +486,40 @@ class PrintDialog(QDialog):
                     font_latin=self.font_cb.currentFont().family(), font_te=self.font_te.currentFont().family())
         groups = [[x] for x in lpms] if self.separate.isChecked() else [lpms]
         made, notes, last = 0, [], None
-        with busy_cursor():
+        total = max(1, sum(len(g) for g in groups) + len(groups) * (2 if export else 1))
+        prog = QProgressDialog("Reading the polygons ...", "Cancel", 0, total, self)
+        prog.setWindowTitle(TITLE)
+        prog.setWindowModality(Qt.WindowModality.ApplicationModal)  # QGIS is blocked while it works: no edits, no 2nd click
+        prog.setMinimumDuration(300)
+        prog.setAutoClose(False)
+        prog.setAutoReset(False)
+        state = {"n": 0}
+
+        def step(text=None):
+            """Move the progress bar, keep the window alive, stop when Cancel was pressed."""
+            state["n"] += 1
+            prog.setValue(min(state["n"], total - 1))
+            if text:
+                prog.setLabelText(text)
+            QApplication.processEvents()
+            if prog.wasCanceled():
+                raise pl.PrintError("Stopped - you pressed Cancel.")
+
+        def pulse():
+            """Keep the window alive during a long step and honour Cancel (does not move the bar)."""
+            QApplication.processEvents()
+            if prog.wasCanceled():
+                raise pl.PrintError("Stopped - you pressed Cancel.")
+
+        self._running = True
+        try:
+            index = self._index(fresh=True)                      # ONE read of the LPM column for the whole run
             for grp in groups:
-                QApplication.processEvents()
+                label = ", ".join(grp[:4]) + (" ..." if len(grp) > 4 else "")
                 try:
-                    parcels, missing, warns, crs = pl.collect_parcels(lyr, self.lpm_field.currentText(), grp, opts)
+                    step("LPM %s: reading the polygons ..." % label)
+                    parcels, missing, warns, crs = pl.collect_parcels(
+                        lyr, self.lpm_field.currentText(), grp, opts, index=index, tick=lambda k: step())
                     if len(parcels) == 1 and not parcels[0]["uid"] and self.uid_edit.text().strip():
                         parcels[0]["uid"] = self.uid_edit.text().strip()
                     qtxt = pl.qr_text(self.qr_mode.currentData(), parcels, header, self.qr_text.text().strip())
@@ -470,13 +528,18 @@ class PrintDialog(QDialog):
                     except Exception as e:
                         opts["qr_svg"] = ""
                         notes.append("QR code skipped: %s" % e)
+                    prog.setLabelText("LPM %s: designing the sheet ..." % label)
+                    QApplication.processEvents()
                     sheet = pl.make_sheet(parcels, crs, header, opts)
                     name = "LPM %s" % ", ".join(p["lpm"] for p in parcels)
-                    layout = pl.build_layout(QgsProject.instance(), name[:60], sheet, self.font_cb.currentFont().family())
+                    step("LPM %s: building the layout ..." % label)
+                    layout = pl.build_layout(QgsProject.instance(), name[:60], sheet, self.font_cb.currentFont().family(),
+                                             tick=pulse)
                     notes.extend(warns + sheet.warnings)
                     made += 1
                     last = layout
                     if export:
+                        step("LPM %s: writing the PDF ..." % label)
                         path = pdf_base if len(groups) == 1 else pdf_base[:-4] + "_%s.pdf" % "-".join(
                             p["lpm"] for p in parcels)
                         err = pl.export_pdf(layout, path)
@@ -484,9 +547,17 @@ class PrintDialog(QDialog):
                             notes.append(err)
                 except pl.PrintError as e:
                     notes.append(str(e))
+                    if "Cancel" in str(e):
+                        break
                 except Exception:
                     QgsMessageLog.logMessage(traceback.format_exc(), "Bhoomi Mitra")
                     notes.append("Unexpected error - see the log (View > Panels > Log Messages).")
+        finally:
+            self._running = False
+            try:
+                prog.close()
+            except Exception as _exc:
+                logging.getLogger(__name__).debug("%s", _exc)
         self._remember_all()
         if made:
             msg = "%d layout(s) created%s." % (made, " and exported" if export else "")
@@ -502,8 +573,11 @@ class PrintDialog(QDialog):
             self._set_status("<br>".join(dict.fromkeys(notes)) or "Nothing was created.", "error")
 
     def done(self, r):
+        if self._running:                          # never close in the middle of a run
+            return
         try:
             self._timer.stop()
+            self._watch(None)
         except Exception as _exc:
             logging.getLogger(__name__).debug("%s", _exc)
         super().done(r)

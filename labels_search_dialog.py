@@ -2,7 +2,7 @@
 """Advanced Multi-Attribute Labels & Attribute Search dialog.
 
 Labels: ONE label per feature (HTML, coloured lines, NULL lines vanish) and settings that make the labels of
-several layers show together (priority, overlap handling, no obstacle effect, whole-polygon centroid).
+several layers show together (priority, overlap handling, no obstacle effect, visible-polygon centroid).
 Search: any layer / any attribute, several words in any order, ranked results, arrow-key browsing with
 auto zoom, select matches, open the attribute table.
 """
@@ -25,6 +25,7 @@ from qgis.core import (
     QgsVectorLayer, QgsVectorLayerSimpleLabeling, QgsWkbTypes,
 )
 
+from .label_centroid import DONE_PROP, make_visible
 from . import labels_search_calc as lsc
 from .canvas_items import TrackedBand
 from .splitter_core import GEOM_LINE, GEOM_POLYGON
@@ -94,7 +95,7 @@ class LabelsSearchDialog(QDialog):
         self._live_timer.setSingleShot(True)
         self._live_timer.setInterval(350)
         self._live_timer.timeout.connect(self._live_apply)
-        self._flash_band = None
+        self._flash_bands = []
         self._flash_timer = QTimer(self)
         self._flash_timer.setSingleShot(True)
         self._flash_timer.timeout.connect(self._clear_flash)
@@ -398,7 +399,7 @@ class LabelsSearchDialog(QDialog):
         self.tbl_results = QTableWidget(0, 5)
         self.tbl_results.setHorizontalHeaderLabels(["Layer", "FID", "Attribute", "Matched value", "Details"])
         self.tbl_results.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
-        self.tbl_results.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
+        self.tbl_results.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)   # Ctrl / Shift: several rows
         self.tbl_results.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.tbl_results.verticalHeader().setVisible(False)
         self.tbl_results.horizontalHeader().setStretchLastSection(True)
@@ -410,17 +411,22 @@ class LabelsSearchDialog(QDialog):
         r4 = QHBoxLayout()
         self.btn_zoom = QPushButton("Zoom")
         self.btn_flash = QPushButton("Flash")
+        self.btn_flash_all = QPushButton("Flash all")
+        self.btn_flash.setToolTip("Flash only (no zoom) every row you selected in the list. "
+                                  "Ctrl+click or Shift+click to select several rows.")
+        self.btn_flash_all.setToolTip("Flash only (no zoom) every matching feature at once.")
         self.btn_zoom_flash = primary(QPushButton("Zoom + Flash"))
         self.btn_zoom_all = QPushButton("Zoom to All")
         self.btn_select = QPushButton("Select matches")
         self.btn_table = QPushButton("Table")
         self.btn_select.setToolTip("Select every matching feature in its layer.")
         self.btn_table.setToolTip("Open the attribute table showing only these matches (layer of the chosen row).")
-        for b in (self.btn_zoom, self.btn_flash, self.btn_zoom_all, self.btn_select, self.btn_table):
+        for b in (self.btn_zoom, self.btn_flash, self.btn_flash_all, self.btn_zoom_all, self.btn_select, self.btn_table):
             b.setAutoDefault(False)
         self.btn_zoom.hide()                       # Zoom + Flash (or Enter, or the arrow keys) does both
-        self.btn_flash.hide()
         r4.addWidget(self.btn_zoom_flash)
+        r4.addWidget(self.btn_flash)
+        r4.addWidget(self.btn_flash_all)
         r4.addStretch()
         for b in (self.btn_zoom_all, self.btn_select, self.btn_table):
             r4.addWidget(b)
@@ -429,6 +435,9 @@ class LabelsSearchDialog(QDialog):
         # Signals
         self.cb_srch_layer.currentIndexChanged.connect(self._on_srch_layer_changed)
         self.cb_srch_field.currentIndexChanged.connect(lambda *_: self._schedule_search())
+        # saved only when the USER picks a column (not when the list is refilled), so it stays until changed
+        self.cb_srch_field.activated.connect(
+            lambda *_: QSettings().setValue(_KEY % "srch_field", self.cb_srch_field.currentData()))
         for rb in (self.rb_contains, self.rb_starts, self.rb_equal):
             rb.toggled.connect(lambda *_: self._schedule_search())
             rb.toggled.connect(lambda on: QSettings().setValue(_KEY % "search_mode", self._mode()) if on else None)
@@ -441,7 +450,8 @@ class LabelsSearchDialog(QDialog):
         self.tbl_results.currentCellChanged.connect(self._row_changed)
         self.chk_auto.toggled.connect(lambda on: QSettings().setValue(_KEY % "auto_zoom", bool(on)))
         self.btn_zoom.clicked.connect(lambda: self._act_selected(zoom=True, flash=False))
-        self.btn_flash.clicked.connect(lambda: self._act_selected(zoom=False, flash=True))
+        self.btn_flash.clicked.connect(self._flash_selected_rows)
+        self.btn_flash_all.clicked.connect(self._flash_all_matches)
         self.btn_zoom_flash.clicked.connect(self._zoom_flash_selected)
         self.btn_zoom_all.clicked.connect(self._zoom_all_matches)
         self.btn_select.clicked.connect(self._select_matches)
@@ -478,7 +488,8 @@ class LabelsSearchDialog(QDialog):
                 logging.getLogger(__name__).debug("%s", _exc)
         self._conns = []
         for lyr in layers:
-            slot = (lambda *_a, lid=lyr.id(): self._bump(lid))
+            def slot(*_a, lid=lyr.id()):
+                self._bump(lid)
             for name in ("attributeValueChanged", "featureAdded", "featureDeleted", "editingStopped", "afterRollBack"):
                 sig = getattr(lyr, name, None)
                 if sig is None:
@@ -817,11 +828,7 @@ class LabelsSearchDialog(QDialog):
         except Exception as _exc:
             logging.getLogger(__name__).debug("%s", _exc)
         if not is_line:
-            for attr in ("centroidWhole", "centroidInside"):   # label stays put, and inside, while panning / zooming
-                try:
-                    setattr(pal, attr, True)
-                except Exception as _exc:
-                    logging.getLogger(__name__).debug("%s", _exc)
+            make_visible(pal)               # centre of the part you can SEE: zoomed in, the label is still there
             try:
                 pal.fitInPolygonOnly = bool(o["fit"])
             except Exception as _exc:
@@ -999,6 +1006,7 @@ class LabelsSearchDialog(QDialog):
             cfg["items"] = cfgs
             cfg["pos_resolved"] = o["pos_resolved"]
             lyr.setCustomProperty(_PROP, json.dumps(cfg))
+            lyr.setCustomProperty(DONE_PROP, "1")
         except Exception as _exc:
             logging.getLogger(__name__).debug("%s", _exc)
         lyr.triggerRepaint()
@@ -1074,7 +1082,7 @@ class LabelsSearchDialog(QDialog):
     def _on_srch_layer_changed(self, *_):
         layers = self._srch_layers()
         s = QSettings()
-        keep = self.cb_srch_field.currentData() if self.cb_srch_field.count() else s.value(_KEY % "srch_field", ALL)
+        keep = s.value(_KEY % "srch_field", ALL)      # the column the user chose last
         self.cb_srch_field.blockSignals(True)
         self.cb_srch_field.clear()
         self.cb_srch_field.addItem("\u2605 Any attribute", ALL)
@@ -1232,6 +1240,13 @@ class LabelsSearchDialog(QDialog):
         """Selecting a row (arrow keys or click) zooms and flashes when 'while I browse' is on."""
         if self._busy or row < 0 or not self.chk_auto.isChecked():
             return
+        try:                                    # Ctrl / Shift = picking several rows: do not zoom on each click
+            from qgis.PyQt.QtWidgets import QApplication
+            mods = QApplication.keyboardModifiers()
+            if mods & (Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.ShiftModifier):
+                return
+        except Exception as _exc:
+            logging.getLogger(__name__).debug("%s", _exc)
         self._act_selected(zoom=True, flash=True)
 
     def _current(self):
@@ -1335,29 +1350,91 @@ class LabelsSearchDialog(QDialog):
             lyr.selectByIds(fids)
             self.iface.showAttributeTable(lyr)
 
-    def _show_flash(self, geom_canvas, lyr):
-        self._clear_flash()
-        gtype = QgsWkbTypes.geometryType(lyr.wkbType())
-        if self._flash_band is None or self._flash_band.scene() is None:
-            self._flash_band = TrackedBand(self.canvas, gtype)
-        self._flash_band.reset(gtype)
-        self._flash_band.setColor(QColor("#ff1744"))
-        self._flash_band.setWidth(4)
-        if gtype == GEOM_POLYGON:
-            fill = QColor("#ffea00")
-            fill.setAlpha(90)
-            self._flash_band.setFillColor(fill)
-        self._flash_band.setToGeometry(geom_canvas, None)
-        self._flash_band.show()
-        self._flash_timer.start(2200)
+    def _flash_selected_rows(self):
+        """Flash only (no zoom): every selected row of the list, or the current row when none is selected."""
+        pairs = []
+        sm = self.tbl_results.selectionModel()
+        rows = sorted({ix.row() for ix in sm.selectedRows()}) if sm is not None else []
+        if not rows and self.tbl_results.currentRow() >= 0:
+            rows = [self.tbl_results.currentRow()]
+        for r in rows:
+            it = self.tbl_results.item(r, 1)
+            if it is not None:
+                pairs.append(it.data(Qt.ItemDataRole.UserRole))
+        groups = {}
+        for lid, fid in pairs:
+            groups.setdefault(lid, []).append(fid)
+        self._flash_groups(groups)
 
-    def _clear_flash(self):
-        if self._flash_band is not None:
+    def _flash_all_matches(self):
+        """Flash only (no zoom): every matching feature (not only the rows listed) at once."""
+        self._flash_groups(self._match_fids())
+
+    def _flash_groups(self, groups):
+        if not groups:
+            self.lbl_status.setText("Nothing to flash - search first and select rows.")
+            return
+        proj = QgsProject.instance()
+        out, n = [], 0
+        for lid, fids in groups.items():
+            lyr = proj.mapLayer(lid)
+            if lyr is None:
+                continue
+            xf = QgsCoordinateTransform(lyr.crs(), self.canvas.mapSettings().destinationCrs(), proj)
+            geoms = []
+            for f in lyr.getFeatures(QgsFeatureRequest().setFilterFids(list(dict.fromkeys(fids)))):
+                if not f.hasGeometry():
+                    continue
+                g = QgsGeometry(f.geometry())
+                g.transform(xf)
+                geoms.append(g)
+            if geoms:
+                n += len(geoms)
+                out.append((lyr, geoms))
+        if not out:
+            self.lbl_status.setText("The chosen records have no geometry to show.")
+            return
+        self._show_flash_many(out)
+        self.lbl_status.setText("Flashing %d feature(s) - the map is not moved." % n)
+
+    def _show_flash(self, geom_canvas, lyr):
+        self._show_flash_many([(lyr, [geom_canvas])])
+
+    def _show_flash_many(self, items):
+        """items = [(layer, [geometries in canvas CRS])]; one rubber band per layer, all shown together."""
+        self._clear_flash()
+        total = 0
+        for lyr, geoms in items:
+            gtype = QgsWkbTypes.geometryType(lyr.wkbType())
+            band = TrackedBand(self.canvas, gtype)
+            band.reset(gtype)
+            band.setColor(QColor("#ff1744"))
+            band.setWidth(4)
+            if gtype == GEOM_POLYGON:
+                fill = QColor("#ffea00")
+                fill.setAlpha(90)
+                band.setFillColor(fill)
+            geom = geoms[0] if len(geoms) == 1 else QgsGeometry.collectGeometry(geoms)
+            band.setToGeometry(geom, None)
+            band.show()
+            self._flash_bands.append(band)
+            total += len(geoms)
+        self._flash_timer.start(2200 if total <= 1 else 4000)
+
+    def _remove_bands(self):
+        for band in self._flash_bands:
             try:
-                self._flash_band.reset(GEOM_POLYGON)
-                self._flash_band.hide()
+                band.reset(GEOM_POLYGON)
+                band.hide()
+                sc = band.scene() or self.canvas.scene()
+                if sc is not None:
+                    sc.removeItem(band)
             except Exception as _exc:
                 logging.getLogger(__name__).debug("%s", _exc)
+        self._flash_bands = []
+
+    def _clear_flash(self):
+        self._remove_bands()
 
     def showEvent(self, ev):
         super().showEvent(ev)
@@ -1384,12 +1461,5 @@ class LabelsSearchDialog(QDialog):
             except Exception as _exc:
                 logging.getLogger(__name__).debug("%s", _exc)
         self._conns = []
-        if self._flash_band is not None:
-            try:
-                sc = self.canvas.scene()
-                if sc is not None:
-                    sc.removeItem(self._flash_band)
-            except Exception as _exc:
-                logging.getLogger(__name__).debug("%s", _exc)
-            self._flash_band = None
+        self._remove_bands()
         super().done(r)

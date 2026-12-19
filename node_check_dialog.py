@@ -13,6 +13,7 @@ from qgis.PyQt.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialo
 from qgis.core import (QgsCoordinateTransform, QgsDistanceArea, QgsGeometry, QgsMessageLog,
                        QgsPointXY, QgsProject, QgsRectangle)
 from qgis.gui import QgsMapTool, QgsRubberBand
+from .safety import guard_tool
 from .canvas_items import TrackedBand, TrackedMarker
 
 from .osnap import OSnapper
@@ -46,6 +47,7 @@ def _log(msg):
     QgsMessageLog.logMessage(msg, "Bhoomi Mitra")
 
 
+@guard_tool
 class PickPointTool(QgsMapTool):
     """Click a position on the map (snapping honoured)."""
 
