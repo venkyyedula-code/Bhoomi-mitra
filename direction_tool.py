@@ -3,11 +3,13 @@
 from qgis.PyQt.QtCore import Qt, pyqtSignal
 from qgis.PyQt.QtGui import QColor, QCursor
 from qgis.gui import QgsMapTool, QgsRubberBand
+from .safety import guard_tool
 from .canvas_items import TrackedBand, TrackedMarker
 
 from .splitter_core import GEOM_LINE
 
 
+@guard_tool
 class DirectionTool(QgsMapTool):
     directionPicked = pyqtSignal(object, object)  # start, end (map CRS)
     cancelled = pyqtSignal()

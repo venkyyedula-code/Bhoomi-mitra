@@ -34,6 +34,7 @@ class EditSession:
         self.open = False
         if ok:
             self.layer.endEditCommand()
+            self.layer.updateExtents()
             self.layer.triggerRepaint()
         else:
             self.layer.destroyEditCommand()

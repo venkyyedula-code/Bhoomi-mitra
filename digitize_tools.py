@@ -6,6 +6,7 @@ from qgis.PyQt.QtGui import QColor
 from qgis.core import (QgsCoordinateTransform, QgsFeatureRequest, QgsGeometry, QgsPointXY, QgsProject,
                        QgsRectangle, QgsVectorLayer, QgsWkbTypes)
 from qgis.gui import QgsMapTool, QgsRubberBand
+from .safety import guard_tool
 from .canvas_items import TrackedBand, TrackedMarker
 
 from .osnap import OSnapper
@@ -66,6 +67,7 @@ def forward_key_to_box(box, ev):
     return False
 
 
+@guard_tool
 class PointPickTool(QgsMapTool):
     """Click one point (the project's snapping settings are honoured and the snap marker shown):
     emits it in the map CRS."""
@@ -94,6 +96,7 @@ class PointPickTool(QgsMapTool):
         super().deactivate()
 
 
+@guard_tool
 class PickLineTool(QgsMapTool):
     """Click an existing line: emits (layer, feature id, click point in the layer's CRS)."""
     picked = pyqtSignal(object, int, object)
@@ -151,6 +154,7 @@ class PickLineTool(QgsMapTool):
         self.picked.emit(best[1], int(best[2]), best[3])
 
 
+@guard_tool
 class TwoPointTool(QgsMapTool):
     """Click two points (snapping honoured): emits both points in the map CRS."""
     drawn = pyqtSignal(object, object)
@@ -227,6 +231,7 @@ class TwoPointTool(QgsMapTool):
             logging.getLogger(__name__).debug("%s", _exc)
 
 
+@guard_tool
 class FeaturePickTool(QgsMapTool):
     """Click a feature of ANY geometry type (point, line, polygon) of one layer: emits
     (feature id, ctrl held).  Clicking empty ground emits nothing() ."""
@@ -288,6 +293,7 @@ class FeaturePickTool(QgsMapTool):
 
 
 
+@guard_tool
 class CadTool(QgsMapTool):
     """AutoCAD-style point entry: click, click, click ...
 

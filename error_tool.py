@@ -9,6 +9,7 @@ from qgis.PyQt.QtGui import QColor
 from qgis.core import (QgsCoordinateTransform, QgsFeatureRequest, QgsGeometry, QgsPointXY,
                        QgsProject, QgsRectangle)
 from qgis.gui import QgsMapTool, QgsRubberBand, QgsVertexMarker
+from .safety import guard_tool
 from .canvas_items import TrackedBand, TrackedMarker
 
 from . import errorscan as es
@@ -23,6 +24,7 @@ except AttributeError:
     _ICON_BOX = QgsVertexMarker.IconType.ICON_BOX
 
 
+@guard_tool
 class NodeMoveTool(QgsMapTool):
     commitRequested = pyqtSignal(object, str)      # {fid: QgsGeometry}, description
     hint = pyqtSignal(str)

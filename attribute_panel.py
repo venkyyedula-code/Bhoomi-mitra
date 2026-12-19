@@ -18,6 +18,7 @@ from qgis.core import (NULL, Qgis, QgsCoordinateTransform, QgsFeatureRequest, Qg
                        QgsPointXY, QgsProject, QgsRectangle, QgsVectorLayer)
 from qgis.gui import QgsMapTool
 
+from .safety import guard_tool
 from .splitter_core import GEOM_POLYGON
 from .ui_kit import brand_strip, primary
 
@@ -138,6 +139,7 @@ def _hidden(layer, idx):
         return False
 
 
+@guard_tool
 class _PickTool(QgsMapTool):
     """Click a feature of the panel's layer = select it (no need to switch to the Select tool)."""
 

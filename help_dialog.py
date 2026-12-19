@@ -26,6 +26,18 @@ GUIDE = [
      "<b>click a polygon</b> on the map, its attributes appear ▸ type (the cursor is already in the LPM box) ▸ "
      "<b>Enter</b> saves ▸ click the next polygon: it is saved automatically and the panel switches at once. "
      "<b>Next ▶</b> jumps to the next polygon that is still empty."),
+    ("icon_lpm.svg", "LPM numbering", "Number the polygons automatically, by clicking, or survey number by survey number.",
+     "Click <b>LPM numbering</b> ▸ choose the <b>LPM field</b> (or <i>New field LPM_NO</i>) and the <b>start number</b> ▸ "
+     "<b>1 Auto</b>: numbers start at the <b>north-west (top-left)</b> polygon and go on to the <b>south-east</b> "
+     "(row by row, column by column or diagonal) – <b>Preview</b>, then <b>Apply</b>. "
+     "<b>2 Manual</b>: <b>Start clicking</b>, click polygon 1, polygon 2 … (Backspace takes the last one back). "
+     "<b>3 Follow a table</b>: choose the survey / chalta field – the 1st survey's polygons get 1-4, the 2nd survey's 5-… "
+     "in natural order or in the order of another table or layer. "
+     "Already numbered some (say 1-52)? Choose <b>Only polygons without a number</b> + <b>Continue after the last number</b>: "
+     "the next polygon gets <b>53</b>, in all three ways. "
+     "Tick <b>Colour the polygons</b> to fill numbered and empty polygons with two colours you choose. "
+     "Numbers <b>never repeat and never skip</b>. <b>Undo / Redo</b> are in the window (and Ctrl+Z); "
+     "<b>Check numbers</b> and <b>Close gaps</b> repair an existing numbering. Save the layer edits at the end."),
     ("icon_labels.svg", "Attribute labels", "Coloured multi-line labels from the attributes (NULL lines skipped).",
      "Click <b>Attribute labels</b> (Ctrl+Alt+L) ▸ tick the attributes – with <b>Live</b> on the labels appear on the map at "
      "once, no Apply needed. With two or more labelled layers keep <i>Keep all visible</i> so every layer's labels show at every zoom."),
